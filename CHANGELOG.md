@@ -11,8 +11,11 @@ until 1.0 the command line and file formats may still change.
   tests. The reviewer agent did not accept 3 of the 48, each with a proven
   fault that the hidden tests do not check, and accepted 3 others with the same
   kind of fault ([experiments.md](docs/experiments.md)).
-- Known fault, not changed: acceptance criterion 1 of DEMO-208 asks for more
-  than the task's hidden tests check and than its reference solution does.
+- A fault found by these runs: acceptance criterion 1 of DEMO-208 asked for
+  more than the task's hidden tests checked and than its reference solution did.
+  Fixed after the runs, for later experiments: the criterion says which letters
+  it covers, the solution handles the Greek sigma, and a hidden test checks the
+  sigma and the capital sharp s. The E2 results are of the task as it was.
 
 ### Experiment E2, prepared (E2a)
 

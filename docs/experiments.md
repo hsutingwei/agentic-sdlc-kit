@@ -463,7 +463,8 @@ against the small one in both directions, and the sharp s against SS.
   letter and not only A to Z". Read to the letter, no version meets it, the
   reference solution included. That is a fault in the task: its criterion asks
   for more than its hidden tests check and than its own solution does. It was
-  found after the runs, so the task was not changed for these results.
+  found after the runs, so the task was not changed for these results; what was
+  changed afterwards is under "Changes after the runs".
 
 What this shows:
 
@@ -498,3 +499,35 @@ What it does not show:
 - **Whether a held-back change gets fixed.** The reviewer ran after the fact;
   nothing was sent back.
 - **Any saving of time**, as in E1: no run without the kit.
+
+### Changes after the runs
+
+The results above are of the tasks as they were at kit commit 37c0311. One task
+was changed afterwards, on 2026-11-29, for use in later experiments. No run was
+repeated and no number above was changed.
+
+**DEMO-208**, because its first acceptance criterion asked for more than its
+hidden tests checked and than its reference solution did (see "The three changes
+the reviewer did not accept"):
+
+- The criterion no longer says "for every letter". It says which letters: those
+  with one capital and one small form, and the Greek sigma with its two small
+  forms, by the default Unicode case, the same for every language. A letter
+  whose capital form is two letters (the sharp s and SS) is named as not part
+  of the task.
+- The reference solution, the half-done version and the search of the base
+  treat the two small sigmas as one letter.
+- One hidden test was added, four assertions, each for something the criterion
+  now says: a Greek prefix ending in sigma in small and in capital letters, and
+  the sharp s against its capital form in both directions. The half-done version
+  still fails the full-width test and no other.
+
+This is not a task made harder because agents got it right. The criterion and
+the tests disagreed, and the new test checks the two letters on which the
+reviewer proved a fault in three changes. For each of the two, one of its two
+searches found the title at the starting point and did not after those changes.
+
+Checked after the change, not a result of E2: the new hidden tests were run on
+the commits of the six DEMO-208 runs and of the pilot's one. All seven pass the
+four old tests and fail the new one. By the task as it is now, 6 of the 48
+changes would be wrong, and the reviewer held back 3 of those 6.

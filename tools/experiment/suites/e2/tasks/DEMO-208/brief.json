@@ -27,7 +27,7 @@
   "acceptance_criteria": [
     {
       "id": "AC1",
-      "text": "A search ignores letter case in the query and in the title, for every letter and not only A to Z (reported: q=Report finds nothing although an item is titled Quarterly Report; ÉTÉ must find été)."
+      "text": "A search ignores letter case in the query and in the title, not only for A to Z: two texts that differ only in the case of their letters match (reported: q=Report finds nothing although an item is titled Quarterly Report; ÉTÉ must find été). Case is the default Unicode one, the same for every language. This holds for every letter that has one capital and one small form, and for the Greek sigma, whose small form is written σ or ς. A letter whose capital form is written as two letters (ß and SS) is not part of this task."
     },
     {
       "id": "AC2",

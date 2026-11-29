@@ -1,5 +1,5 @@
 // The command line every experiment shares. An experiment is a suite of tasks and
-// a way to plan its runs; e1.mjs and e2.mjs each give theirs to createMain.
+// a way to plan its runs; e1.mjs, e2.mjs and e3.mjs each give theirs to createMain.
 //
 //   init <dir> [--seed <n>] [--pilot] [--pack <descriptor>]
 //                                          (--pilot only where the suite plans one apart,

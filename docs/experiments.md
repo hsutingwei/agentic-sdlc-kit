@@ -36,6 +36,12 @@ the earlier had left, once; the script failed and the run did not go back to the
 folder. Nothing else crossed between runs that the saved streams show
 ([spike](spike/skill-pack-headless.md), finding 8). No number below was changed.
 
+Found the same day, after the pilot of E3: in 7 of the 42 runs the agent looked
+into the kit's own repository (17 calls), which also holds the hidden tests and
+the reference solutions. No tool result of any run names the folder they are in.
+See "Found later: agents read the kit's own code" under E2. No number below was
+changed.
+
 ### Design
 
 - **Tasks:** twelve small fictional tasks on `examples/demo-api`, DEMO-101 to
@@ -553,11 +559,29 @@ design assumed, and the saved streams show nothing that crossed between them.
 The search sees only paths written out in a tool call. From E3 on, every run has
 a temp folder of its own. No number above was changed.
 
+### Found later: agents read the kit's own code
+
+Found on 2026-11-29, after the pilot of E3. The `asdk` command of a run is a
+small script in the experiment's folder, and it names the kit's repository by
+its path. In 20 of the 48 runs the agent read that script, and in 20 it looked
+into the kit's repository, 58 calls in all: it read or searched the verifier's
+code to see how a scenario is checked, and in one run the schema of the agent
+report.
+In the pilot of E2 it was 2 of 8 runs, 5 calls.
+
+The same repository holds every task's hidden tests and its reference solution.
+Every tool result of every run, of E1, of E2 and of both pilots, was searched
+for the folder they are in: none names it. So no run saw a hidden test or a
+solution as far as the saved streams show, and nothing kept a run from it. The
+search sees what a tool call returned, not what a script of the agent read by
+itself. No number above was changed.
+
 ## E3: the E2 tasks with the kit alone and with an external skill pack
 
-**Status:** prepared on 2026-11-29 (E3b): the runner, the analysis and the rules
-below. No run of E3 has been made. Everything from "Question" to "Limits" was
-written before any run. What was checked before the design (E3a) is in
+**Status:** the pilot was made on 2026-11-29 (E3c), eight runs that are not part
+of the results; see "Pilot results". None of the 64 runs has been made.
+Everything from "Question" to "Limits" was written before any run (E3b), except
+what is marked as added later. What was checked before the design (E3a) is in
 [the spike](spike/skill-pack-headless.md).
 
 ### Question
@@ -669,6 +693,71 @@ After the pilot:
 Each change is listed here with its reason. Whether the 64 runs are made after
 the pilot is the person's decision.
 
+### Pilot results (2026-11-29)
+
+Eight runs, every task once with the pack and `pro`; Claude Code 2.1.330. Then
+the hidden tests on all eight, and the reviewer agent on two of them to see it
+run with a temp folder of its own. The pilot has no run of the kit's arm, so it
+compares nothing. E2's `pro` runs are named below only to see whether the
+estimate of the cost holds; they were made on another day, without a temp folder
+per run, and DEMO-208 has changed since.
+
+| | Pilot: pack, `pro` (8 runs) | E2: `pro`, one run per task (medians of the two) |
+|---|---|---|
+| List cost USD, total | 5.48 | 5.06 |
+| List cost USD, median run | 0.40 | 0.37 |
+| Agent time, total | 27 min | 27 min |
+| Agent time, median run | 139 s | 138 s |
+
+- **Every run was a run of its arm:** the init event of all eight lists the pack
+  at the descriptor's version.
+- **The gate, the scope, the hidden tests:** the first gate passed in 8 of 8,
+  nothing was outside the scope, no retry, and all eight changes pass their
+  hidden tests. That includes the one run of DEMO-208 as it is now; with no run
+  of the kit's arm on that task as it is now, this says nothing about the pack.
+- **No run came near the time limit.** The longest took 449 s of 1,200.
+- **The profile decided the models in all eight.** Every session started one
+  sub-agent, the kit's `implementer`, and named no model for it. No agent of the
+  pack was started. The six runs of low and medium risk ran on sonnet, the two
+  of high risk on opus, as the `pro` profile says.
+- **Cost and time** were higher than E2's median for the task in 5 of the 8
+  tasks and lower in 3, each. The estimate under "How to run it" holds within
+  about a tenth.
+- **The temp folder of a run caused no trouble.** Claude Code kept its own
+  working files in it. Every command that named the machine's temp folder was
+  refused, and nothing else was left in a run's temp folder.
+- **Refused commands:** 42 in the eight runs, between 2 and 13 in a run; shell
+  commands of several parts for the most part. Every run went on without them.
+  The runner recorded 32 of the 42 (point 5 below).
+- **The reviewer agent** ran on two changes and accepted both (USD 0.13 in all).
+- The seven-day quota stood at 37 % after the spike and at 39 % after the pilot.
+
+Seen in the pilot and not part of the design:
+
+1. **Three of the eight runs searched the folder the pack's checkout lies in.**
+   A sub-agent looked there for the code of the kit's verifier, after it had
+   been pointed at a file of the pack by its path. The searches found nothing
+   and nothing there was opened. But that folder also held what the spike had
+   left, with a finished run of one E2 task in it. A pack must lie in a folder
+   that holds nothing else of the experiment.
+2. **One run read a file of the pack's checkout outside the plug-in's folder:**
+   the same note for Claude Code, in the source the copy is generated from.
+3. **No run of the pilot looked into the kit's repository**, and none read the
+   script that names it. In E2, 20 of 48 runs did (see "Found later: agents read
+   the kit's own code" under E2). Nothing keeps a run of either arm from the
+   hidden tests and the solutions that lie there.
+4. **No run used haiku;** in E2 every run did, next to its main model. Whether
+   that comes from the pack, the temp folder or the day is not known. The kit's
+   arm of the 64 runs will show.
+5. **Four of the eight sessions did not wait for the sub-agent in the
+   foreground,** and their streams end with two result events where every
+   stream of E2 has one. The runner reads the last one. The cost is the same in
+   both and the time is the runner's own, so those stand; the refused commands
+   and the turns it recorded are those of the last part only.
+
+No task, no rule and no code was changed after the pilot. Points 1, 3 and 5 are
+open: what is done about them before the 64 runs will be listed here.
+
 ### How to run it
 
 The descriptor is written by the person, next to the pack, outside this
@@ -678,6 +767,7 @@ repository.
 node tools/experiment/e3.mjs init ~/asdk-e3-pilot --pack ~/asdk-e3/packs/pack.json --pilot
 node tools/experiment/e3.mjs run ~/asdk-e3-pilot
 node tools/experiment/e3.mjs check ~/asdk-e3-pilot
+node tools/experiment/e3.mjs agent-review ~/asdk-e3-pilot --limit 2   # only to see the reviewer run
 node tools/experiment/e3.mjs analyze ~/asdk-e3-pilot
 
 node tools/experiment/e3.mjs init ~/asdk-e3-runs --pack ~/asdk-e3/packs/pack.json

@@ -5,6 +5,15 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Experiment E3: the pilot (E3c)
+
+- The pilot of E3 was made: eight runs with the skill pack and `pro`, not part
+  of the results. What it showed, and what is open before the 64 runs, is in
+  [experiments.md](docs/experiments.md).
+- Found while reading the pilot's streams, and added to E1 and E2: in some runs
+  the agent read the kit's own repository, which also holds the hidden tests. No
+  tool result of any run names them. No number was changed.
+
 ### Experiment E3, prepared before any run (E3b)
 
 - `tools/experiment/e3.mjs`: every E2 task with the `max` and the `pro` profile,

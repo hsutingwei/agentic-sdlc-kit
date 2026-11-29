@@ -5,9 +5,22 @@
 // decisions are set against the hidden tests: how many changes a person would
 // still have to look at, and how many bad ones would slip through.
 //
-// Written to <experiment>/analysis/: runs.csv, profiles.csv and summary.md. They
-// hold numbers, ids and names only; reviewer notes, prompts and code stay out, so
-// the files can be published.
+// In a plan with arms, the arms are set side by side as well: one row per arm and
+// profile, and one per task and profile with both arms in it. What counts as a
+// difference is fixed here, before any run, and is deliberately hard to reach:
+//
+//   hidden tests   the arms differ in a cell (task and profile) only when each has
+//                  at least two runs there, every run of one passes and every run
+//                  of the other does not
+//   cost and time  by the sign test over the cells that have both arms, at 5 %,
+//                  two-sided: with 16 cells, 13 must point the same way
+//
+// Anything short of that is reported as numbers and called no difference shown.
+//
+// Written to <experiment>/analysis/: runs.csv, profiles.csv and summary.md, and
+// with arms also arms.csv and cells.csv. They hold numbers, ids and names only;
+// reviewer notes, prompts, code and the paths of this machine stay out, so the
+// files can be published.
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -16,15 +29,26 @@ import { aggregateScore } from '../../../collector/lib/score.mjs';
 import { readEvents } from '../../../collector/lib/store.mjs';
 import { readUsage } from '../../../collector/lib/usage.mjs';
 import { loadTask } from './catalogue.mjs';
-import { loadPlan, PROFILES, runDir, runStates } from './plan.mjs';
+import { publicPack } from './pack.mjs';
+import { KIT_ARM, loadPlan, PACK_ARM, PROFILES, runDir, runStates } from './plan.mjs';
 
 export const RUN_COLUMNS = [
-  'run', 'task', 'type', 'risk_declared', 'risk_effective', 'profile', 'repeat', 'pilot',
-  'first_gate', 'first_scope', 'outside_scope', 'attempts', 'escalations', 'decision', 'review_minutes', 'review_time_excluded', 'merged', 'escaped_defects',
+  'run', 'task', 'type', 'risk_declared', 'risk_effective', 'profile', 'arm', 'repeat', 'pilot',
+  'first_gate', 'first_scope', 'outside_scope', 'attempts', 'timed_out', 'escalations', 'decision', 'review_minutes', 'review_time_excluded', 'merged', 'escaped_defects',
   'hidden_tests', 'reviewer_status', 'reviewer_decision', 'reviewer_act_on', 'reviewer_proven', 'reviewer_outside_scope',
   'reviewer_model', 'reviewer_effort', 'reviewer_wall_s', 'reviewer_cost_usd',
   'estimate_h', 'human_h', 'efficiency', 'data_quality', 'ai_h', 'agent_wall_s', 'list_cost_usd',
   'input_tokens', 'output_tokens', 'cache_write_tokens', 'cache_read_tokens', 'five_hour_pct_after', 'seven_day_pct_after',
+  'models', 'plugins', 'subagents', 'subagent_models', 'denials', 'memory_files',
+];
+export const ARM_COLUMNS = [
+  'arm', 'profile', 'runs', 'no_change', 'hidden_checked', 'hidden_passed', 'first_gate_passed', 'retries', 'timed_out', 'outside_scope_runs',
+  'reviewer_reviewed', 'reviewer_accepted', 'reviewer_act_on', 'reviewer_proven',
+  'agent_wall_s_median', 'list_cost_usd_median', 'list_cost_usd_total', 'runs_naming_a_model', 'runs_with_plugin_agents', 'runs_writing_memory',
+];
+export const CELL_COLUMNS = [
+  'task', 'profile', 'kit_runs', 'pack_runs', 'kit_hidden_passed', 'pack_hidden_passed', 'unchecked', 'hidden_differs',
+  'kit_list_cost_usd_median', 'pack_list_cost_usd_median', 'kit_agent_wall_s_median', 'pack_agent_wall_s_median',
 ];
 export const PROFILE_COLUMNS = [
   'profile', 'runs', 'accepted', 'first_pass_rate', 'retries', 'escalations', 'escaped_defects',
@@ -68,6 +92,12 @@ export function runRows(dir, { now = new Date() } = {}) {
     const attempts = s.attempts ?? [];
     const hidden = s.hidden_check?.sha === s.head_sha ? s.hidden_check : null;
     const agent = s.agent_review?.sha === s.head_sha ? s.agent_review : null;
+    // What the sessions of the run loaded and started (run.mjs, streamFacts); blank for runs made before it was recorded.
+    const recorded = attempts.some((a) => a.subagents !== undefined);
+    const union = (pick) => [...new Set(attempts.flatMap(pick))].sort();
+    const kinds = {};
+    for (const a of attempts) for (const [kind, n] of Object.entries(a.subagents ?? {})) kinds[kind] = (kinds[kind] ?? 0) + n;
+    const counted = (pick) => (attempts.some((a) => typeof pick(a) === 'number') ? sum(attempts.map(pick)) : null);
     rows.push({
       run: planned.run,
       task: planned.task,
@@ -75,8 +105,18 @@ export function runRows(dir, { now = new Date() } = {}) {
       risk_declared: task.brief.risk,
       risk_effective: s.risk?.effective ?? null,
       profile: planned.profile,
+      arm: planned.arm ?? null,
       repeat: planned.repeat,
       pilot: planned.pilot,
+      timed_out: attempts.some((a) => a.timed_out),
+      models: union((a) => a.result?.models ?? []).join('; ') || null,
+      plugins: recorded ? union((a) => (a.plugins ?? []).map((p) => `${p.name} ${p.version ?? ''}`.trim())).join('; ') : null,
+      subagents: recorded ? Object.entries(kinds).sort().map(([kind, n]) => `${kind} x${n}`).join('; ') : null,
+      subagent_models: recorded ? union((a) => a.subagent_models ?? []).join('; ') : null,
+      denials: counted((a) => a.result?.denials),
+      memory_files: attempts.some((a) => typeof a.memory_files === 'number') ? Math.max(...attempts.map((a) => a.memory_files ?? 0)) : null,
+      _committed: Boolean(s.head_sha),
+      _plugin_agents: Object.keys(kinds).some((kind) => kind.includes(':')),
       first_gate: s.first_gate,
       first_scope: s.first_scope ?? null,
       outside_scope: s.outside_scope ?? null,
@@ -175,9 +215,140 @@ export function profileRows(rows) {
   });
 }
 
+/** One row per arm and profile of the plan, and one per arm over every profile. */
+export function armRows(rows, plan) {
+  const profiles = PROFILES.filter((p) => plan.runs.some((r) => r.profile === p));
+  const out = [];
+  for (const arm of plan.arms ?? []) {
+    for (const profile of [...profiles, 'all']) {
+      const own = rows.filter((r) => r.arm === arm && (profile === 'all' || r.profile === profile));
+      out.push({
+        arm,
+        profile,
+        runs: own.length,
+        no_change: own.filter((r) => !r._committed).length,
+        hidden_checked: own.filter((r) => r.hidden_tests).length,
+        hidden_passed: own.filter((r) => r.hidden_tests === 'pass').length,
+        first_gate_passed: own.filter((r) => r.first_gate === 'pass').length,
+        retries: own.filter((r) => r.attempts > 1).length,
+        timed_out: own.filter((r) => r.timed_out).length,
+        outside_scope_runs: own.filter((r) => r.first_scope === 'fail' || r.outside_scope > 0).length,
+        reviewer_reviewed: own.filter((r) => r.reviewer_status).length,
+        reviewer_accepted: own.filter((r) => r.reviewer_decision === 'accept').length,
+        reviewer_act_on: sum(own.map((r) => r.reviewer_act_on)),
+        reviewer_proven: sum(own.map((r) => r.reviewer_proven)),
+        agent_wall_s_median: round(median(own.map((r) => r.agent_wall_s)), 1),
+        list_cost_usd_median: round(median(own.map((r) => r.list_cost_usd)), 4),
+        list_cost_usd_total: round(sum(own.map((r) => r.list_cost_usd)), 4),
+        runs_naming_a_model: own.filter((r) => r.subagent_models).length,
+        runs_with_plugin_agents: own.filter((r) => r._plugin_agents).length,
+        runs_writing_memory: own.filter((r) => r.memory_files > 0).length,
+      });
+    }
+  }
+  return out;
+}
+
+/** One row per task and profile, with both arms in it. A run without a change does not pass its hidden tests. */
+export function cellRows(rows) {
+  const keys = [...new Set(rows.filter((r) => r.arm).map((r) => `${r.task}|${r.profile}`))].sort();
+  return keys.map((key) => {
+    const [task, profile] = key.split('|');
+    const side = (arm) => {
+      const own = rows.filter((r) => r.task === task && r.profile === profile && r.arm === arm);
+      return {
+        runs: own.length,
+        passed: own.filter((r) => r.hidden_tests === 'pass').length,
+        unchecked: own.filter((r) => r._committed && !r.hidden_tests).length,
+        cost: round(median(own.map((r) => r.list_cost_usd)), 4),
+        wall: round(median(own.map((r) => r.agent_wall_s)), 1),
+      };
+    };
+    const kit = side(KIT_ARM);
+    const pack = side(PACK_ARM);
+    const unchecked = kit.unchecked + pack.unchecked;
+    const enough = kit.runs >= 2 && pack.runs >= 2 && unchecked === 0;
+    const all = (s) => s.passed === s.runs;
+    const none = (s) => s.passed === 0;
+    return {
+      task,
+      profile,
+      kit_runs: kit.runs,
+      pack_runs: pack.runs,
+      kit_hidden_passed: kit.passed,
+      pack_hidden_passed: pack.passed,
+      unchecked,
+      // The arm whose every run passes while no run of the other does; blank otherwise.
+      hidden_differs: enough && all(kit) && none(pack) ? KIT_ARM : enough && all(pack) && none(kit) ? PACK_ARM : '',
+      kit_list_cost_usd_median: kit.cost,
+      pack_list_cost_usd_median: pack.cost,
+      kit_agent_wall_s_median: kit.wall,
+      pack_agent_wall_s_median: pack.wall,
+    };
+  });
+}
+
+/** How many of `n` cells must point the same way for a two-sided sign test at 5 %; null when no count is enough. */
+export function signNeeded(n) {
+  const choose = (k) => {
+    let c = 1;
+    for (let i = 1; i <= k; i++) c = (c * (n - k + i)) / i;
+    return c;
+  };
+  for (let k = Math.floor(n / 2) + 1; k <= n; k++) {
+    let tail = 0;
+    for (let i = k; i <= n; i++) tail += choose(i);
+    if ((2 * tail) / 2 ** n <= 0.05) return k;
+  }
+  return null;
+}
+
+/** The sign test of one measure over the cells that have both arms; cells where the arms are equal are left out. */
+export function signTest(cells, measure) {
+  const both = cells.filter((c) => typeof c[`kit_${measure}`] === 'number' && typeof c[`pack_${measure}`] === 'number');
+  const higher = both.filter((c) => c[`pack_${measure}`] > c[`kit_${measure}`]).length;
+  const lower = both.filter((c) => c[`pack_${measure}`] < c[`kit_${measure}`]).length;
+  const needed = signNeeded(higher + lower);
+  return { cells: both.length, higher, lower, needed, differs: needed !== null && Math.max(higher, lower) >= needed ? (higher > lower ? 'higher' : 'lower') : null };
+}
+
 const cell = (v) => (v === null || v === undefined ? '' : String(v));
 
-export function summaryMarkdown(plan, rows, profiles) {
+function armLines(plan, arms, cells, notCounted) {
+  const lines = ['## The arms: the kit alone, and with the skill pack', ''];
+  const p = plan.pack ? publicPack(plan.pack) : null;
+  if (p) lines.push(`Pack: ${p.name} ${p.version}${p.commit ? `, commit ${p.commit.slice(0, 12)}` : ''}, from ${p.source} (${p.license}). It was loaded for the sessions of its arm only and installed nowhere.`, '');
+  if (notCounted.length) lines.push(`Not counted, because the session did not start as its arm says: ${notCounted.map((s) => `${s.run} (${s.reason})`).join(', ')}.`, '');
+  lines.push('| Arm | Profile | Runs | No change left | Hidden tests pass | First gate passed | Retries | Reached the time limit | Outside the scope | Reviewer accepts | Agent time s (median) | List cost USD (median) | List cost USD (total) | Runs naming a model for a sub-agent | Runs with a plug-in\'s agents | Runs with memory files |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  const of = (part, whole) => (whole ? `${part} of ${whole}` : '');
+  for (const a of arms) {
+    lines.push(`| ${a.arm} | ${a.profile} | ${a.runs} | ${a.no_change} | ${of(a.hidden_passed, a.hidden_checked)} | ${a.first_gate_passed} | ${a.retries} | ${a.timed_out} | ${a.outside_scope_runs} | ${of(a.reviewer_accepted, a.reviewer_reviewed)} | ${cell(a.agent_wall_s_median)} | ${cell(a.list_cost_usd_median)} | ${cell(a.list_cost_usd_total)} | ${a.runs_naming_a_model} | ${a.runs_with_plugin_agents} | ${a.runs_writing_memory} |`);
+  }
+  lines.push('', '### Side by side, by task and profile', '');
+  lines.push('| Task | Profile | Hidden tests pass, kit | Hidden tests pass, pack | List cost USD (median), kit | pack | Agent time s (median), kit | pack |', '|---|---|---|---|---|---|---|---|');
+  for (const c of cells) {
+    lines.push(`| ${c.task} | ${c.profile} | ${c.kit_hidden_passed} of ${c.kit_runs} | ${c.pack_hidden_passed} of ${c.pack_runs} | ${cell(c.kit_list_cost_usd_median)} | ${cell(c.pack_list_cost_usd_median)} | ${cell(c.kit_agent_wall_s_median)} | ${cell(c.pack_agent_wall_s_median)} |`);
+  }
+  lines.push('', '### What counts as a difference (fixed before the runs)', '');
+  const unchecked = sum(cells.map((c) => c.unchecked));
+  const differing = cells.filter((c) => c.hidden_differs);
+  if (unchecked) lines.push(`- Hidden tests: ${unchecked} change(s) not checked yet (run \`check\`); their cells are not judged.`);
+  lines.push(
+    differing.length
+      ? `- Hidden tests: the arms differ in ${differing.length} of ${cells.length} cell(s), where every run of one arm passes and no run of the other does: ${differing.map((c) => `${c.task} ${c.profile} (${c.hidden_differs} passes)`).join(', ')}.`
+      : `- Hidden tests: no difference shown. In none of the ${cells.length} cell(s) does every run of one arm pass while no run of the other does, with two runs or more of each.`,
+  );
+  for (const [measure, name] of [['list_cost_usd_median', 'List cost'], ['agent_wall_s_median', 'Agent time']]) {
+    const t = signTest(cells, measure);
+    const rule = t.needed === null ? `too few cells for any count to say so (${t.higher + t.lower} that differ)` : `${t.needed} of the ${t.higher + t.lower} that differ must point the same way (sign test, 5 %)`;
+    lines.push(`- ${name}: with the pack higher in ${t.higher} and lower in ${t.lower} of ${t.cells} cell(s); ${rule}. ${t.differs ? `The pack's arm is ${t.differs}.` : 'No difference shown.'}`);
+  }
+  lines.push('');
+  return lines;
+}
+
+export function summaryMarkdown(plan, rows, profiles, { arms = [], cells = [], notCounted = [] } = {}) {
   const n = (pick) => rows.filter(pick).length;
   const lines = [`# ${(plan.suite ?? 'e1').toUpperCase()} ${plan.purpose === 'pilot' ? 'pilot (not part of the results)' : 'results'}`, '', `Runs finished: ${rows.length} of ${plan.runs.length} planned (seed ${plan.seed}).`];
   lines.push(`Hidden tests run on ${n((r) => r.hidden_tests)}, reviewer agent on ${n((r) => r.reviewer_status)}, reviewed by a person ${n((r) => r.decision)}.`, '');
@@ -196,6 +367,8 @@ export function summaryMarkdown(plan, rows, profiles) {
     lines.push(`- Reviewer list price USD ${cell(a.cost_usd_total)} in total; ${cell(a.wall_s_median)} s per review (median).`, '');
   }
 
+  if (plan.arms) lines.push(...armLines(plan, arms, cells, notCounted));
+
   lines.push('## By profile', '');
   lines.push('| Profile | Runs | Hidden tests pass | Reviewer accepts | Accepted by a person | First pass | Retries | Escalations | Escaped defects | Timed reviews | Review min (median) | Review min (total) | Output tokens (median) | List cost USD (median) | Efficiency |');
   lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
@@ -208,12 +381,12 @@ export function summaryMarkdown(plan, rows, profiles) {
   lines.push('', "## By task (S✗ still outside the brief's scope after the retry; H hidden tests; R the reviewer agent's decision; a person's review as minutes with ✓ accepted, ✗ rejected, ! escaped defect)", '');
   lines.push(`| Task | Risk | ${PROFILES.join(' | ')} |`, `|---|---|${PROFILES.map(() => '---').join('|')}|`);
   const mark = (r) => {
-    const parts = [];
+    const parts = r.arm ? [`${r.arm}:`] : [];
     if (r.outside_scope) parts.push('S✗');
     if (r.hidden_tests) parts.push(`H${r.hidden_tests === 'pass' ? '✓' : '✗'}`);
     if (r.reviewer_status) parts.push(`R:${r.reviewer_status === 'done' ? r.reviewer_decision : 'none'}`);
     if (r.decision) parts.push(`${r.review_time_excluded ? 'untimed' : cell(r.review_minutes)} ${r.decision === 'accept' ? '✓' : '✗'}${r.escaped_defects ? '!' : ''}`);
-    return parts.join(' ') || '·';
+    return parts.length > (r.arm ? 1 : 0) ? parts.join(' ') : `${r.arm ? `${r.arm}: ` : ''}·`;
   };
   for (const task of [...new Set(rows.map((r) => r.task))].sort()) {
     const mine = rows.filter((r) => r.task === task);
@@ -240,8 +413,17 @@ export function writeAnalysis(dir, { now = new Date() } = {}) {
   const out = path.join(dir, 'analysis');
   mkdirSync(out, { recursive: true });
   const files = { runs: path.join(out, 'runs.csv'), profiles: path.join(out, 'profiles.csv'), summary: path.join(out, 'summary.md') };
+  const arms = armRows(rows, plan);
+  const cells = plan.arms ? cellRows(rows) : [];
+  const notCounted = [...runStates(dir).values()].filter((s) => s.stage === 'failed').sort((a, b) => (a.run < b.run ? -1 : 1));
+  if (plan.arms) {
+    files.arms = path.join(out, 'arms.csv');
+    files.cells = path.join(out, 'cells.csv');
+    writeFileSync(files.arms, toCsv(arms, ARM_COLUMNS));
+    writeFileSync(files.cells, toCsv(cells, CELL_COLUMNS));
+  }
   writeFileSync(files.runs, toCsv(rows, RUN_COLUMNS));
   writeFileSync(files.profiles, toCsv(profiles, PROFILE_COLUMNS));
-  writeFileSync(files.summary, summaryMarkdown(plan, rows, profiles));
-  return { rows, profiles, files };
+  writeFileSync(files.summary, summaryMarkdown(plan, rows, profiles, { arms, cells, notCounted }));
+  return { rows, profiles, arms, cells, files };
 }

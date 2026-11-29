@@ -12,6 +12,9 @@ until 1.0 the command line and file formats may still change.
   experiment runs, starts from its entry command, and one E2 task ran through
   with it. With the kit's own prompt after the entry command, the profile still
   decided the model. The pack is not in this repository and was not installed.
+- Found by the spike, about E1 and E2: the runs shared the machine's temp
+  folder. The saved streams show one run of E1 that ran a script an earlier run
+  had left, and none in E2 ([experiments.md](docs/experiments.md)).
 
 ### Experiment E2, results
 

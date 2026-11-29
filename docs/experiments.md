@@ -29,6 +29,13 @@ task's hidden tests on the exact commit of every run, and the reviewer agent of
 P8 on the same commit. The count that stands in for review time is how many
 changes are left for a person. The 3× goal stays a goal; E1 does not show it.
 
+Found later, on 2026-11-29, while preparing E3: the runs shared the machine's
+temp folder. 8 of the 42 runs named a folder there in a tool call, and one name
+was used by two runs of the same task. The later of the two ran a probe script
+the earlier had left, once; the script failed and the run did not go back to the
+folder. Nothing else crossed between runs that the saved streams show
+([spike](spike/skill-pack-headless.md), finding 8). No number below was changed.
+
 ### Design
 
 - **Tasks:** twelve small fictional tasks on `examples/demo-api`, DEMO-101 to
@@ -531,3 +538,17 @@ Checked after the change, not a result of E2: the new hidden tests were run on
 the commits of the six DEMO-208 runs and of the pilot's one. All seven pass the
 four old tests and fail the new one. By the task as it is now, 6 of the 48
 changes would be wrong, and the reviewer held back 3 of those 6.
+
+### Found later: the runs shared the machine's temp folder
+
+Found on 2026-11-29, while preparing E3 ([spike](spike/skill-pack-headless.md),
+finding 8). Agents write helper scripts into the machine's temp folder, outside
+the repository, under names made from the task. 22 of the 48 runs named a folder
+there in a tool call, and four names were used by more than one run of a task.
+Every call of the later runs with such a name was read: none read or ran a file
+an earlier run had left. In three cases every call was refused before anything
+was written; in the fourth, one attempt to write a script was refused because an
+earlier run's file was there. So the runs of a task were not kept apart as the
+design assumed, and the saved streams show nothing that crossed between them.
+The search sees only paths written out in a tool call. From E3 on, every run has
+a temp folder of its own. No number above was changed.

@@ -17,7 +17,7 @@ import { endTask, verifyTask } from '../../../collector/lib/tasks.mjs';
 import { finishWorktree } from '../../../orchestration/lib/worktree.mjs';
 import { loadTask, runHidden } from './catalogue.mjs';
 import { loadPlan, logRun, runDir, runStates, seeded } from './plan.mjs';
-import { runEnv, writeShims } from './run.mjs';
+import { afterTemp, runEnv, writeShims } from './run.mjs';
 
 // What the terminal shows; the diff file always has the whole change.
 const MAX_SCREEN_CHARS = 200000;
@@ -42,7 +42,7 @@ function context(dir, state, baseEnv) {
   return {
     task: loadTask(state.task),
     repo: path.join(folder, 'demo-api'),
-    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(dir) }),
+    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(dir), tmp: afterTemp(folder) }),
   };
 }
 

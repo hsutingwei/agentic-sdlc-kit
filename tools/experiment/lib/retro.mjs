@@ -19,7 +19,7 @@ import { checksAt, INSTRUCTIONS } from '../../../governance/review/packet.mjs';
 import { reviewOnce } from '../../../governance/review/run.mjs';
 import { loadTask, runHidden } from './catalogue.mjs';
 import { logRun, runDir, runStates } from './plan.mjs';
-import { runEnv, writeShims } from './run.mjs';
+import { afterTemp, runEnv, writeShims } from './run.mjs';
 
 // One reviewer setting for every change, so the reviewer is not what differs between profiles.
 export const REVIEWER_PROFILE = 'max';
@@ -32,7 +32,8 @@ export function runContext(dir, state, baseEnv = process.env) {
     task: loadTask(state.task),
     folder,
     repo: path.join(folder, 'demo-api'),
-    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(dir) }),
+    // A temp folder apart from the agent's: the reviewer must not find what the agent left there.
+    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(dir), tmp: afterTemp(folder) }),
   };
 }
 

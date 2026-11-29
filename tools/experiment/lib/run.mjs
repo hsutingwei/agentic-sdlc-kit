@@ -48,6 +48,11 @@ const AGENT_TIMEOUT_MS = 20 * 60 * 1000;
 const GATE_TAIL_LINES = 40;
 // Stop starting runs when a window is this full; the plan resumes later.
 export const QUOTA_STOP = { five_hour: 80, seven_day: 90 };
+// Windows reads TEMP and TMP, the others TMPDIR.
+const TEMP_VARS = ['TEMP', 'TMP', 'TMPDIR'];
+/** The agent's temp folder of a run, and the one of what runs on its change afterwards. */
+export const runTemp = (folder) => path.join(folder, 'tmp');
+export const afterTemp = (folder) => path.join(folder, 'tmp-after');
 const FICTIONAL = { GIT_AUTHOR_NAME: 'Demo Dev', GIT_AUTHOR_EMAIL: 'dev@example.invalid', GIT_COMMITTER_NAME: 'Demo Dev', GIT_COMMITTER_EMAIL: 'dev@example.invalid' };
 
 // Reviewer agents arrive in P8, so in E1 the person's review is the one review every
@@ -72,11 +77,19 @@ export function writeShims(dir) {
 /**
  * The environment of a run: the caller's, without Claude Code and kit settings that
  * would change the outcome, with the run's own metrics folder and the asdk shim.
+ * With `tmp`, that folder is made and is the temp folder of everything started
+ * with this environment: agents write helper files into the temp folder, and the
+ * machine's own is shared by every run.
  */
-export function runEnv(baseEnv, { metrics, bin }) {
+export function runEnv(baseEnv, { metrics, bin, tmp }) {
   const env = {};
   for (const [k, v] of Object.entries(baseEnv)) if (!/^(CLAUDE_CODE_|ANTHROPIC_|AGENTIC_)/i.test(k)) env[k] = v;
   env.AGENTIC_METRICS_HOME = metrics;
+  if (tmp) {
+    mkdirSync(tmp, { recursive: true });
+    for (const k of Object.keys(env)) if (TEMP_VARS.includes(k.toUpperCase())) delete env[k];
+    for (const k of TEMP_VARS) env[k] = tmp;
+  }
   const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
   env[pathKey] = `${bin}${path.delimiter}${env[pathKey] ?? ''}`;
   return env;
@@ -148,7 +161,7 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
   const folder = runDir(dir, run);
   const metrics = path.join(folder, 'metrics');
   mkdirSync(folder, { recursive: true });
-  const env = runEnv(baseEnv, { metrics, bin: writeShims(dir) });
+  const env = runEnv(baseEnv, { metrics, bin: writeShims(dir), tmp: runTemp(folder) });
   const log = (record) => {
     const full = { run, ...record };
     logRun(dir, full, now());

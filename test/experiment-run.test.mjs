@@ -9,6 +9,7 @@ import { createSandbox, git } from './helpers/sandbox.mjs';
 import { readEvents } from '../collector/lib/store.mjs';
 import { loadTasks } from '../collector/lib/tasks.mjs';
 import { runStates } from '../tools/experiment/lib/plan.mjs';
+import { checkRun, runContext } from '../tools/experiment/lib/retro.mjs';
 import { executeRun, quotaAllows, runEnv } from '../tools/experiment/lib/run.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-claude.mjs');
@@ -92,6 +93,25 @@ test('a change still outside the scope after the retry is left for a person', (t
   assert.match(loadTasks(env).get('DEMO-101').escalations[0].reason, /outside the scope of its brief after one retry/);
 });
 
+test('every run has a temp folder of its own, apart from the one used after it', (t) => {
+  const { sb, dir, baseEnv } = setup(t, 'e1-run-temp');
+  // What the machine's temp folder would be: the runs must leave it alone.
+  const shared = sb.join('共用 temp');
+  const env = { ...baseEnv, TEMP: shared, TMP: shared, TMPDIR: shared };
+  executeRun(dir, { run: 'r06', task: 'DEMO-101', profile: 'pro', repeat: 1, pilot: false }, { baseEnv: env, claude });
+  executeRun(dir, { run: 'r07', task: 'DEMO-101', profile: 'pro', repeat: 2, pilot: false }, { baseEnv: env, claude });
+  const left = (run) => readFileSync(path.join(dir, 'runs', run, 'tmp', 'demo-101', 'probe.mjs'), 'utf8').trim().split('\n');
+  assert.deepEqual([left('r06').length, left('r07').length], [1, 1], 'the second run did not find the first run\'s helper file');
+  assert.equal(existsSync(shared), false);
+
+  const state = runStates(dir).get('r06');
+  const after = checkRun(dir, state, { baseEnv: env });
+  assert.equal(after.hidden_check.result, 'pass');
+  const used = runContext(dir, state, env).env;
+  assert.deepEqual([used.TEMP, used.TMP, used.TMPDIR], Array(3).fill(path.join(dir, 'runs', 'r06', 'tmp-after')));
+  assert.ok(existsSync(used.TEMP));
+});
+
 test('the run environment drops settings that would change the outcome', () => {
   const env = runEnv({ PATH: '/usr/bin', CLAUDE_CODE_EFFORT_LEVEL: 'low', ANTHROPIC_MODEL: 'x', AGENTIC_METRICS_HOME: '/real', HOME: '/home/dev' }, { metrics: '/m', bin: '/b' });
   assert.equal(env.CLAUDE_CODE_EFFORT_LEVEL, undefined);
@@ -99,6 +119,7 @@ test('the run environment drops settings that would change the outcome', () => {
   assert.equal(env.AGENTIC_METRICS_HOME, '/m');
   assert.equal(env.HOME, '/home/dev');
   assert.ok(env.PATH.startsWith(`/b${path.delimiter}`));
+  assert.equal(env.TEMP, undefined, 'without a temp folder given, the caller\'s is kept');
   assert.deepEqual(quotaAllows({ five_hour: 79.9, seven_day: 20 }), { ok: true, over: [] });
   assert.equal(quotaAllows({ five_hour: 80 }).ok, false);
 });

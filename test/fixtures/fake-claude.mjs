@@ -9,9 +9,12 @@
 //   shallow         a change the gates accept but the hidden tests do not
 //   stray-then-fix  the solution and a file outside the brief's scope; the retry removes the file
 //   stray           the solution and a file outside the brief's scope, every time
+//
+// Like an agent, it leaves a helper file in the temp folder, named after the task.
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { applyOverlay, loadTask } from '../../tools/experiment/lib/catalogue.mjs';
 
@@ -30,6 +33,9 @@ const cwd = process.cwd();
 const git = (...a) => execFileSync('git', a, { cwd, stdio: 'pipe' });
 const broken = path.join(cwd, 'test', 'unit', 'broken.test.mjs');
 const stray = path.join(cwd, 'docs', '筆記 notes.md');
+const helper = path.join(os.tmpdir(), String(id).toLowerCase(), 'probe.mjs');
+mkdirSync(path.dirname(helper), { recursive: true });
+writeFileSync(helper, '// a helper script the agent left\n', { flag: 'a' });
 
 if (mode === 'shallow') {
   appendFileSync(path.join(cwd, 'src', 'todos.mjs'), '// looked at the task\n');

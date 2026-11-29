@@ -5,6 +5,14 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Experiment E3, checked before the design (E3a)
+
+- [A spike](docs/spike/skill-pack-headless.md): an external skill pack (pstack)
+  loads for one headless run with `--plugin-dir` under the isolation flags of the
+  experiment runs, starts from its entry command, and one E2 task ran through
+  with it. With the kit's own prompt after the entry command, the profile still
+  decided the model. The pack is not in this repository and was not installed.
+
 ### Experiment E2, results
 
 - 48 runs, every task with every profile twice: no change fails its hidden

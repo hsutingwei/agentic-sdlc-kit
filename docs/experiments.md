@@ -552,3 +552,164 @@ earlier run's file was there. So the runs of a task were not kept apart as the
 design assumed, and the saved streams show nothing that crossed between them.
 The search sees only paths written out in a tool call. From E3 on, every run has
 a temp folder of its own. No number above was changed.
+
+## E3: the E2 tasks with the kit alone and with an external skill pack
+
+**Status:** prepared on 2026-11-29 (E3b): the runner, the analysis and the rules
+below. No run of E3 has been made. Everything from "Question" to "Limits" was
+written before any run. What was checked before the design (E3a) is in
+[the spike](spike/skill-pack-headless.md).
+
+### Question
+
+1. Does loading an external skill pack on top of the kit change what an agent
+   delivers on the E2 tasks: the hidden tests, the gate, the scope of the change?
+2. What does it change in cost and in time?
+3. Does the reviewer agent hold back more or fewer of the changes?
+
+The pack compared first is pstack (0.15.48, MIT, its copy for Claude Code at
+commit `b7b93c36be9b` of `cursor/plugins`). The kit's code names no pack: the
+person describes the pack in a file outside this repository
+([tools/experiment/lib/pack.mjs](../tools/experiment/lib/pack.mjs)), and the
+tests use a fictional one.
+
+### What E3 can show, and what it cannot
+
+Known from E2, before any run of E3:
+
+- In E2 no change failed its hidden tests, 0 of 48. On seven of the eight tasks
+  the kit alone is at the top of what the hidden tests measure. On those tasks a
+  pack cannot show that it makes a change more right. It can show that it makes
+  one worse, what it costs, how long it takes, and what the reviewer agent does.
+- DEMO-208 is the one task with known room. It was changed after E2: all six E2
+  changes fail its new hidden test. Its criterion was reworded as well, so what
+  new runs do with it is not known.
+
+So E3 asks whether a pack added to the kit does harm and what it costs. It does
+not ask whether skill packs make agents more right in general, and its results
+must not be read as an answer to that.
+
+### Design
+
+- **Tasks:** the eight E2 tasks as they are now, on the same base, with the same
+  hidden tests.
+- **Arms:** `kit`, the kit alone, and `pack`, the kit with the pack. A run of
+  the pack's arm differs in two things only: Claude Code gets the pack's folder
+  for that session (`--plugin-dir`), and the pack's entry command stands before
+  every prompt, the retry's too. The prompt after it is the kit's own sentence,
+  unchanged. The allowed tools, the limit of 20 minutes, the one retry and the
+  flags that keep the person's settings out are the same in both arms.
+- **Nothing is installed.** The pack is loaded from a folder outside this
+  repository for the sessions of its arm. Its set-up skill is never run, and no
+  run starts while a file that set-up would write exists in the person's Claude
+  Code folder.
+- **Profiles:** `max` and `pro`. In the spike, with the kit's sentence after the
+  entry command, the session started the kit's `implementer` and named no model,
+  so the profile decided. That was one run. Every run records the kinds of
+  sub-agents started and the models a session named for them itself, so a run
+  where the pack took over shows. `ultra` is left out for cost: in E2 it did not
+  differ from `max` in what was delivered.
+- **Size:** 8 tasks × 2 profiles × 2 arms × 2 = 64 runs, in one order from seed
+  20261129, with the arms mixed. The kit's arm is run again and not taken from
+  E2: both arms then run on the same days, with the same Claude Code, on the
+  tasks as they are now.
+- **A temp folder for every run**, inside its run folder, and another for what
+  runs on its change afterwards. E1 and E2 did not have this (see "Found later"
+  in both).
+- **A run is of its arm only if its stream says so.** The init event of a
+  session lists the plug-ins it started with. A session of the pack's arm must
+  list the pack at the version of its descriptor; a session of the kit's arm
+  must list none besides the ones built into Claude Code. A run that fails this
+  ends as `failed`, is not counted and is not repeated, and `run` stops there:
+  it is a fault of the set-up, and more runs would only spend quota.
+- **After the runs:** the hidden tests on the commit of every run, then one
+  reviewer agent per change with proofs, the same setting for both arms as in
+  E2. The reviewer gets the change and the brief, not the arm.
+- **A run that reaches the time limit, or leaves no change,** is a run that does
+  not pass its hidden tests. It is counted.
+
+### What counts as a difference
+
+Fixed here and in the analysis code
+([analyze.mjs](../tools/experiment/lib/analyze.mjs)) before any run. A cell is
+one task with one profile: 16 cells, each with two runs per arm.
+
+- **Hidden tests.** The arms differ in a cell only when every run of one arm
+  passes and no run of the other does. One run of four going the other way is
+  reported as a number and not called a difference.
+- **Cost and time.** For each cell the median of the pack's arm is set against
+  the median of the kit's. The sign test over the cells, two-sided at 5 %: of 16
+  cells that differ, 13 must point the same way. Fewer is reported as "no
+  difference shown".
+- **The reviewer agent, the gate, the scope, the sub-agents started:** reported
+  as counts by arm. No rule is fixed for them, so no difference is claimed from
+  them.
+
+"No difference shown" is a result and will be reported as one. It does not mean
+the arms are the same: 64 runs cannot show a small effect.
+
+### Pilot, and what may change after it
+
+`e3.mjs init --pilot` plans a pilot in a folder of its own: every task once with
+the pack and `pro`, eight runs. It shows what a run with the pack costs, whether
+runs reach the time limit, whether a session with the pack starts the kit's
+`implementer` on the other tasks too, and whether the temp folder of a run
+causes trouble with the real Claude Code. Its runs are never part of the
+results.
+
+After the pilot:
+
+- a task may change for the three reasons of E2 only (a hidden test without a
+  criterion behind it, a test that is not stable, a brief with two readings);
+- the runner may change only for a fault that would hit both arms alike;
+- the rules under "What counts as a difference" do not change.
+
+Each change is listed here with its reason. Whether the 64 runs are made after
+the pilot is the person's decision.
+
+### How to run it
+
+The descriptor is written by the person, next to the pack, outside this
+repository.
+
+```sh
+node tools/experiment/e3.mjs init ~/asdk-e3-pilot --pack ~/asdk-e3/packs/pack.json --pilot
+node tools/experiment/e3.mjs run ~/asdk-e3-pilot
+node tools/experiment/e3.mjs check ~/asdk-e3-pilot
+node tools/experiment/e3.mjs analyze ~/asdk-e3-pilot
+
+node tools/experiment/e3.mjs init ~/asdk-e3-runs --pack ~/asdk-e3/packs/pack.json
+node tools/experiment/e3.mjs run ~/asdk-e3-runs            # stops by itself near the quota limit
+node tools/experiment/e3.mjs check ~/asdk-e3-runs
+node tools/experiment/e3.mjs agent-review ~/asdk-e3-runs
+node tools/experiment/e3.mjs analyze ~/asdk-e3-runs
+```
+
+By E2's medians, if a run with the pack costs what one without it does, the 64
+runs are about USD 54 at list price and the 64 reviews about USD 7. The pilot
+will say whether that holds.
+
+### Limits, known before running
+
+- The hidden tests leave little room on seven of the eight tasks (see "What E3
+  can show, and what it cannot").
+- Two runs per arm in a cell. A difference on the hidden tests has to be total
+  in a cell to count, and a small difference in cost or time cannot show.
+- One pack, one version, used one way: its entry command before the kit's own
+  sentence. A person who works with the pack alone uses its own prompts and its
+  pull-request steps; in a headless run the steps it could not do were skipped
+  (spike, finding 5). E3 measures the pack added to the kit's flow, not the pack
+  against the kit.
+- The pack was written for another tool first; its copy for Claude Code is
+  generated from that.
+- The tasks, the hidden tests and the kit were written by one person with the
+  assistant that builds this kit, and the tasks fit the kit's flow. The agents
+  under test are models of the same family as that assistant.
+- Whether a session reads the rules folder of the person's Claude Code folder
+  under these flags was not tested (spike, finding 7). The runs are not started
+  while the pack's file is there; that is all the kit can say.
+- The temp folder of a run keeps apart what honours the temp folder of the
+  environment. A script that writes to a fixed path elsewhere is not kept apart.
+- One machine (Windows), one version of Claude Code, one period of time.
+- No run without the kit: E3, like E1 and E2, does not show how much faster work
+  with the kit is.

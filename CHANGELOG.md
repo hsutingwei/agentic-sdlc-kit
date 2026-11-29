@@ -5,6 +5,25 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Experiment E3, prepared before any run (E3b)
+
+- `tools/experiment/e3.mjs`: every E2 task with the `max` and the `pro` profile,
+  with the kit alone and with an external skill pack, twice (64 runs in one
+  seeded order); `init --pilot` plans eight runs with the pack in a folder of
+  its own. No run of E3 has been made.
+- A skill pack is a plug-in folder outside the repository, named by a
+  descriptor its person writes and loaded for the sessions of its arm only
+  (`--plugin-dir`). Nothing is installed, the code names no pack, and a pack
+  with hooks or MCP servers is refused.
+- A run counts as its arm only when the init event of its stream lists the pack
+  at the descriptor's version, or no plug-in for the kit's arm. Each run records
+  the plug-ins loaded, the sub-agents started and the models named for them.
+- The analysis sets the arms side by side (`arms.csv`, `cells.csv`). What counts
+  as a difference is fixed in the code before any run
+  ([experiments.md](docs/experiments.md)).
+- Every run of an experiment now has a temp folder of its own inside its run
+  folder; what runs on its change afterwards has another.
+
 ### Experiment E3, checked before the design (E3a)
 
 - [A spike](docs/spike/skill-pack-headless.md): an external skill pack (pstack)

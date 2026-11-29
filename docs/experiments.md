@@ -602,7 +602,9 @@ must not be read as an answer to that.
 - **Nothing is installed.** The pack is loaded from a folder outside this
   repository for the sessions of its arm. Its set-up skill is never run, and no
   run starts while a file that set-up would write exists in the person's Claude
-  Code folder.
+  Code folder, or in the folder of the tool the pack was first written for: the
+  pack's skills name that file too (seen after E3b, before any run; spike,
+  finding 7).
 - **Profiles:** `max` and `pro`. In the spike, with the kit's sentence after the
   entry command, the session started the kit's `implementer` and named no model,
   so the profile decided. That was one run. Every run records the kinds of
@@ -706,8 +708,9 @@ will say whether that holds.
   assistant that builds this kit, and the tasks fit the kit's flow. The agents
   under test are models of the same family as that assistant.
 - Whether a session reads the rules folder of the person's Claude Code folder
-  under these flags was not tested (spike, finding 7). The runs are not started
-  while the pack's file is there; that is all the kit can say.
+  under these flags was not tested (spike, finding 7), nor whether a session
+  with the pack reads the file its skills name in the other tool's folder. The
+  runs are not started while either file is there; that is all the kit can say.
 - The temp folder of a run keeps apart what honours the temp folder of the
   environment. A script that writes to a fixed path elsewhere is not kept apart.
 - One machine (Windows), one version of Claude Code, one period of time.

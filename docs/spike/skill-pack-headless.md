@@ -105,6 +105,15 @@ making it would change the person's real settings.
 **E3:** the set-up skill is never run. Every run records whether that file
 exists, and the runs are not started while it does.
 
+**Added after E3b, before any run of E3.** The spike missed a second file. The
+pack was written for another tool first, and three of its skills name the file
+its set-up writes for that tool, `~/.cursor/rules/pstack-models.mdc`, in their
+own text. The pack's note for Claude Code says to use the file above instead,
+but a session can read files outside the project (finding 3), so it could read
+the other one. That file does not exist on this machine either, and whether a
+session would read it was *not tested*. A descriptor can now name such a file
+(`home_files`), and no run starts while it exists.
+
 ### 8. Not about the pack: agents write helper files into the shared temp folder
 
 In the E2 task of the spike the sub-agent wrote two scripts into a folder named

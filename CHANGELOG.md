@@ -18,6 +18,9 @@ until 1.0 the command line and file formats may still change.
 - A run counts as its arm only when the init event of its stream lists the pack
   at the descriptor's version, or no plug-in for the kit's arm. Each run records
   the plug-ins loaded, the sub-agents started and the models named for them.
+- A descriptor can also name files elsewhere in the person's home folder
+  (`home_files`) that would change what the pack does, such as the settings file
+  of the tool a pack was first written for. No run starts while one exists.
 - The analysis sets the arms side by side (`arms.csv`, `cells.csv`). What counts
   as a difference is fixed in the code before any run
   ([experiments.md](docs/experiments.md)).

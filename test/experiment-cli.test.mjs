@@ -2,15 +2,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { makePack } from './helpers/pack.mjs';
 import { createSandbox } from './helpers/sandbox.mjs';
 import { main } from '../tools/experiment/e1.mjs';
 import { listTaskIds, loadTask } from '../tools/experiment/lib/catalogue.mjs';
 import { createMain } from '../tools/experiment/lib/cli.mjs';
-import { savePlan } from '../tools/experiment/lib/plan.mjs';
+import { checkPack, loadPack } from '../tools/experiment/lib/pack.mjs';
+import { buildPlan, savePlan } from '../tools/experiment/lib/plan.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-claude.mjs');
 
@@ -91,4 +93,60 @@ test('an experiment folder belongs to one suite; a plan without a suite is E1', 
   assert.throws(() => listTaskIds('nope'), /unknown suite "nope"/);
   assert.throws(() => loadTask('DEMO-999'), /no task DEMO-999 in any suite/);
   assert.deepEqual([loadTask('DEMO-101').suite, loadTask('DEMO-101').base], ['e1', []]);
+});
+
+test('a plan with a skill pack: init reads the pack, run checks it again and stops at a run that is not of its arm', async (t) => {
+  const sb = createSandbox(t, 'e3-cli-pack');
+  const lines = [];
+  const io = { out: (l) => lines.push(l), baseEnv: { ...sb.env, FAKE_CLAUDE_MODE: 'solve' }, output: new PassThrough() };
+  const suite = createMain({
+    name: 'e8',
+    seed: 4,
+    plan(seed, { pack: file }, { env }) {
+      if (!file) throw new Error('give the pack with --pack <descriptor>');
+      const pack = loadPack(file);
+      checkPack(pack, env);
+      return { plan: { ...buildPlan({ tasks: ['DEMO-201', 'DEMO-202'], seed, profiles: ['pro'], arms: ['kit', 'pack'] }), pack }, note: 'two arms' };
+    },
+  });
+  const made = makePack(sb, { checkout: true });
+  const dir = sb.join('實驗 兩組');
+  await assert.rejects(suite(['init', dir], io), /give the pack with --pack/);
+  await assert.rejects(main(['init', sb.join('另一個 E1'), '--pack', made.file], io), /e1\.mjs has no arm with a skill pack/);
+  assert.equal(await suite(['init', dir, '--pack', made.file], io), 0);
+  const plan = JSON.parse(readFileSync(path.join(dir, 'plan.json'), 'utf8'));
+  assert.deepEqual([plan.arms, plan.pack.name, plan.pack.dir, plan.runs.length], [['kit', 'pack'], 'demo-pack', made.dir, 4]);
+
+  assert.equal(await suite(['run', dir, '--limit', '2', '--claude', FAKE], io), 0);
+  const [a, b] = plan.runs;
+  assert.ok(lines.some((l) => l.startsWith(`r01 ${a.task} (${a.arm}): gate passed, 1 attempt(s)`)), lines.join('\n'));
+  assert.ok(lines.some((l) => l.startsWith(`r02 ${b.task} (${b.arm}): gate passed`)));
+  await suite(['status', dir], io);
+  const status = lines.slice(-5).join('\n');
+  assert.match(status, /4 planned: review 2, planned 2/);
+  assert.match(status, / {2}kit: .*\n {2}pack: /);
+  assert.match(status, new RegExp(`pack: demo-pack 1\\.2\\.0 at ${plan.pack.commit.slice(0, 12)}`));
+
+  // The pack's folder changed after the plan was made: nothing is started.
+  const skill = path.join(made.dir, 'skills', 'start', 'SKILL.md');
+  const before = readFileSync(skill, 'utf8');
+  writeFileSync(skill, 'changed');
+  await assert.rejects(suite(['run', dir, '--claude', FAKE], io), /cannot be used: its folder has changes that are not in that commit/);
+  assert.equal(existsSync(path.join(dir, 'runs', 'r03')), false);
+  writeFileSync(skill, before);
+
+  // A session that started without the pack, or the kit's arm with a plug-in: the run is not counted and the rest waits.
+  const third = plan.runs[2];
+  const broken = { ...io, baseEnv: { ...io.baseEnv, FAKE_CLAUDE_PLUGINS: 'none' } };
+  if (third.arm === 'pack') {
+    assert.equal(await suite(['run', dir, '--claude', FAKE], broken), 1);
+    assert.match(lines.at(-1), new RegExp(`r03 ${third.task} \\(pack\\): not a run of its arm: the session did not start with the pack at the version of its descriptor\\. It is not counted, and no run after it was started\\.`));
+    assert.equal(existsSync(path.join(dir, 'runs', 'r04')), false);
+    await suite(['status', dir], io);
+    assert.match(lines.at(-1), /not runs of their arm \(not counted\): r03 pack_not_loaded/);
+  } else {
+    // The kit's arm does not use the pack, so the same fault shows at the next run of the pack's arm.
+    assert.equal(await suite(['run', dir, '--claude', FAKE], broken), 1);
+    assert.match(lines.at(-1), /r04 .* \(pack\): not a run of its arm/);
+  }
 });

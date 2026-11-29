@@ -2,15 +2,17 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makePack } from './helpers/pack.mjs';
 import { createSandbox, git } from './helpers/sandbox.mjs';
 import { readEvents } from '../collector/lib/store.mjs';
 import { loadTasks } from '../collector/lib/tasks.mjs';
+import { loadPack } from '../tools/experiment/lib/pack.mjs';
 import { runStates } from '../tools/experiment/lib/plan.mjs';
 import { checkRun, runContext } from '../tools/experiment/lib/retro.mjs';
-import { executeRun, quotaAllows, runEnv } from '../tools/experiment/lib/run.mjs';
+import { executeRun, quotaAllows, runEnv, streamFacts } from '../tools/experiment/lib/run.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-claude.mjs');
 const claude = { command: process.execPath, args: [FAKE] };
@@ -110,6 +112,85 @@ test('every run has a temp folder of its own, apart from the one used after it',
   const used = runContext(dir, state, env).env;
   assert.deepEqual([used.TEMP, used.TMP, used.TMPDIR], Array(3).fill(path.join(dir, 'runs', 'r06', 'tmp-after')));
   assert.ok(existsSync(used.TEMP));
+});
+
+test("a run of the pack's arm differs in the pack's folder and its entry command; the kit's arm gets neither", (t) => {
+  const { sb, dir, baseEnv } = setup(t, 'e3-run-arms', 'stray-then-fix');
+  const pack = loadPack(makePack(sb, { checkout: true }).file);
+  const argsFile = sb.join('fake-args.jsonl');
+  const env = { ...baseEnv, FAKE_CLAUDE_ARGS_FILE: argsFile };
+  const calls = () => readFileSync(argsFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const promptOf = (args) => args[args.indexOf('-p') + 1];
+  const KIT = 'Use the implementer sub-agent to implement briefs/DEMO-201.json. Wait until it has finished, then reply with its agent report.';
+
+  const withPack = executeRun(dir, { run: 'r01', task: 'DEMO-201', profile: 'pro', arm: 'pack', repeat: 1, pilot: false }, { baseEnv: env, claude, pack });
+  assert.deepEqual([withPack.stage, withPack.first_gate, withPack.first_scope, withPack.attempts.length], ['review', 'pass', 'fail', 2]);
+  const [first, retry] = calls();
+  assert.equal(promptOf(first), `/demo-pack:start ${KIT}`);
+  assert.deepEqual(first.slice(first.indexOf('--plugin-dir'), first.indexOf('--plugin-dir') + 2), ['--plugin-dir', pack.dir]);
+  assert.match(promptOf(retry), /^\/demo-pack:start wt finish did not merge your work on briefs\/DEMO-201\.json: the change has files outside the scope/, 'the retry is a session of the same arm');
+  assert.ok(retry.includes('--plugin-dir'));
+  for (const a of withPack.attempts) {
+    assert.deepEqual([a.plugins, a.subagents, a.subagent_models, a.memory_files, a.result.denials], [[{ name: 'demo-pack', version: '1.2.0' }], { implementer: 1 }, [], 0, 1]);
+  }
+  const started = runStates(dir).get('r01');
+  assert.deepEqual([started.arm, started.pack], ['pack', { name: 'demo-pack', version: '1.2.0', source: 'https://example.invalid/demo/packs', commit: pack.commit, license: 'MIT' }]);
+  assert.doesNotMatch(JSON.stringify(started), /技能包/, "the pack's folder on this machine is not in the log");
+
+  const alone = executeRun(dir, { run: 'r02', task: 'DEMO-201', profile: 'pro', arm: 'kit', repeat: 1, pilot: false }, { baseEnv: { ...env, FAKE_CLAUDE_MODE: 'solve' }, claude, pack });
+  const third = calls()[2];
+  assert.deepEqual([promptOf(third), third.includes('--plugin-dir')], [KIT, false]);
+  assert.deepEqual([alone.stage, alone.attempts[0].plugins, runStates(dir).get('r02').arm, 'pack' in runStates(dir).get('r02')], ['review', [], 'kit', false]);
+  // The same flags otherwise, in the same order.
+  const without = (args) => args.filter((a, i) => a !== '--plugin-dir' && args[i - 1] !== '--plugin-dir' && args[i - 1] !== '-p');
+  assert.deepEqual(without(first), without(third));
+});
+
+test('a run that did not start as its arm says ends as failed; the pack taking over the model shows', (t) => {
+  const { sb, dir, baseEnv } = setup(t, 'e3-run-faults');
+  const pack = loadPack(makePack(sb).file);
+  const planned = (run, arm) => ({ run, task: 'DEMO-201', profile: 'max', arm, repeat: 1, pilot: false });
+
+  const unloaded = executeRun(dir, planned('r01', 'pack'), { baseEnv: { ...baseEnv, FAKE_CLAUDE_PLUGINS: 'none' }, claude, pack });
+  assert.deepEqual([unloaded.stage, unloaded.reason, unloaded.attempts.length, unloaded.attempts[0].plugins], ['failed', 'pack_not_loaded', 1, []]);
+  assert.equal(runStates(dir).get('r01').stage, 'failed');
+  // The kit's arm with a plug-in of the person's own is not the kit alone.
+  const own = executeRun(dir, planned('r07', 'kit'), { baseEnv: { ...baseEnv, FAKE_CLAUDE_PLUGINS: 'own' }, claude, pack });
+  assert.deepEqual([own.stage, own.reason, own.attempts[0].plugins], ['failed', 'plugin_loaded', [{ name: 'someone-s-plugin', version: '0.1.0' }]]);
+  // Another version than the descriptor's is not the pack of the plan.
+  const other = executeRun(dir, planned('r02', 'pack'), { baseEnv, claude, pack: { ...pack, version: '1.3.0' } });
+  assert.deepEqual([other.stage, other.reason], ['failed', 'pack_not_loaded']);
+  assert.throws(() => executeRun(dir, planned('r03', 'pack'), { baseEnv, claude }), /r03 is a run of the pack's arm and the plan has no pack/);
+  assert.equal(runStates(dir).has('r03'), false, 'nothing was started');
+
+  // The session named a model for a sub-agent of the pack: the profile no longer decides alone.
+  const taken = executeRun(dir, planned('r04', 'pack'), { baseEnv: { ...baseEnv, FAKE_CLAUDE_SUBAGENT: 'demo-pack:demo-worker opus', FAKE_CLAUDE_MEMORY: '1' }, claude, pack });
+  assert.deepEqual([taken.stage, taken.attempts[0].subagents, taken.attempts[0].subagent_models, taken.attempts[0].memory_files], ['review', { 'demo-pack:demo-worker': 1 }, ['opus'], 1]);
+
+  // The pack's own settings file in the person's Claude Code folder: no run of either arm starts.
+  const file = path.join(sb.home, '.claude', 'rules', 'demo-pack-models.md');
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, 'worker: a model');
+  for (const arm of ['kit', 'pack']) {
+    assert.throws(() => executeRun(dir, planned(`r0${arm === 'kit' ? 5 : 6}`, arm), { baseEnv, claude, pack }), /demo-pack-models\.md exists: it changes what the pack demo-pack does\. No run is started while it is there\./);
+  }
+  assert.deepEqual([runStates(dir).has('r05'), runStates(dir).has('r06'), existsSync(path.join(dir, 'runs', 'r05'))], [false, false, false]);
+});
+
+test('what a session started is read from its stream', () => {
+  const lines = (...objects) => objects.map((o) => `${JSON.stringify(o)}\n`).join('');
+  const call = (id, name, input) => ({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }, { type: 'tool_use', id, name, input }] } });
+  const facts = streamFacts(lines(
+    { type: 'system', subtype: 'init', plugins: [{ name: 'cc-plugin-privacy', path: 'builtin' }] },
+    call('t1', 'Agent', { subagent_type: 'implementer', prompt: 'a' }),
+    call('t1', 'Agent', { subagent_type: 'implementer', prompt: 'a' }),
+    call('t2', 'Task', { prompt: 'b', model: 'sonnet' }),
+    call('t3', 'Agent', { subagent_type: 'demo-pack:demo-worker', model: 'opus' }),
+    call('t4', 'Bash', { command: 'node --test' }),
+    { type: 'result' },
+  ));
+  assert.deepEqual(facts, { plugins: [], subagents: { implementer: 1, 'general-purpose': 1, 'demo-pack:demo-worker': 1 }, subagent_models: ['opus', 'sonnet'], memory_files: null });
+  assert.deepEqual(streamFacts(''), { plugins: null, subagents: {}, subagent_models: [], memory_files: null });
 });
 
 test('the run environment drops settings that would change the outcome', () => {

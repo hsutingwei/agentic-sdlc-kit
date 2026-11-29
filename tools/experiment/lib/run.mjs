@@ -4,13 +4,20 @@
 // brief's scope, the agent gets one retry with what `wt finish` said; a run that
 // is still refused then is an escalation.
 //
+// In a plan with arms, a run of the pack's arm differs in two things only: the
+// pack's folder is given to Claude Code for that session, and the pack's entry
+// command stands before every prompt. The prompt itself, the allowed tools, the
+// time limit and the retry are the same. What each session loaded and started is
+// read from its stream, and a run that did not start as its arm says is not a
+// run of that arm: it ends as `failed` and is not counted.
+//
 // What the agent and the person do is recorded by the kit itself in the run's
 // own metrics folder; this module only drives the steps and appends to the
 // experiment log. Prompts and answers stay in the run folder (agent-<n>.jsonl)
 // and are never copied into the repository.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { git } from '../../../core/git.mjs';
@@ -24,7 +31,8 @@ import { loadProfiles, resolveRole } from '../../../governance/profiles/profiles
 import { claudeArgs } from '../../../governance/profiles/profiles.mjs';
 import { setupDemo } from '../../lib/demo.mjs';
 import { loadTask, prepareBase } from './catalogue.mjs';
-import { logRun, PLAN_OF, runDir } from './plan.mjs';
+import { configFilesPresent, loadedPlugins, packArgs, packLoaded, packPrompt, publicPack } from './pack.mjs';
+import { logRun, PACK_ARM, PLAN_OF, runDir } from './plan.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const ASDK = path.join(KIT, 'bin', 'asdk.mjs');
@@ -109,6 +117,7 @@ function summarizeStream(text) {
           duration_ms: o.duration_ms,
           total_cost_usd: o.total_cost_usd,
           models: Object.keys(o.modelUsage ?? {}),
+          denials: Array.isArray(o.permission_denials) ? o.permission_denials.length : null,
         };
       }
     } catch {
@@ -118,10 +127,47 @@ function summarizeStream(text) {
   return result;
 }
 
+function countFiles(dir) {
+  if (!existsSync(dir)) return 0;
+  return readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length;
+}
+
+/**
+ * What a session loaded and started, read from its stream: the plug-ins it began
+ * with, the kinds of sub-agents it started, the models it named for them itself
+ * (none when the agent files decide), and how many files are in the memory folder
+ * Claude Code keeps for the session's working directory.
+ */
+export function streamFacts(stream) {
+  const subagents = {};
+  const models = new Set();
+  const seen = new Set();
+  let memory = null;
+  for (const line of stream.split('\n')) {
+    if (!line.includes('"tool_use"') && !line.includes('"init"')) continue;
+    let o;
+    try {
+      o = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (o.type === 'system' && o.subtype === 'init') memory = o.memory_paths?.auto ?? null;
+    for (const c of Array.isArray(o.message?.content) ? o.message.content : []) {
+      if (c.type !== 'tool_use' || (c.name !== 'Agent' && c.name !== 'Task') || seen.has(c.id)) continue;
+      if (c.id) seen.add(c.id);
+      const kind = c.input?.subagent_type ?? 'general-purpose';
+      subagents[kind] = (subagents[kind] ?? 0) + 1;
+      if (c.input?.model) models.add(String(c.input.model));
+    }
+  }
+  return { plugins: loadedPlugins(stream), subagents, subagent_models: [...models].sort(), memory_files: memory === null ? null : countFiles(memory) };
+}
+
 /** Runs the agent once in the worktree; returns what the run and the quota looked like. */
-function runAgent(ctx, { attempt, prompt }) {
-  const { claude, env, wt, dir, run, profileArgs } = ctx;
-  const args = [...claude.args, '-p', prompt, ...profileArgs, ...ISOLATION_ARGS, '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', ALLOWED_TOOLS];
+function runAgent(ctx, { attempt, prompt: said }) {
+  const { claude, env, wt, dir, run, profileArgs, pack } = ctx;
+  const prompt = pack ? packPrompt(pack, said) : said;
+  const args = [...claude.args, '-p', prompt, ...profileArgs, ...ISOLATION_ARGS, ...(pack ? packArgs(pack) : []), '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', ALLOWED_TOOLS];
   const t0 = Date.now();
   const r = spawnSync(claude.command, args, { cwd: wt, env, encoding: 'utf8', timeout: AGENT_TIMEOUT_MS, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   const stream = r.stdout ?? '';
@@ -134,8 +180,16 @@ function runAgent(ctx, { attempt, prompt }) {
     timed_out: r.error?.code === 'ETIMEDOUT',
     wall_ms: Date.now() - t0,
     result: summarizeStream(stream),
+    ...streamFacts(stream),
     quota: Object.fromEntries((windows ?? []).map((w) => [w.name, w.used_pct])),
   };
+}
+
+/** Why a session is not one of its arm, or null: the pack's arm without the pack, the kit's arm with a plug-in. */
+function armFault(arm, pack, attempt) {
+  if (arm === null) return null;
+  if (arm === PACK_ARM) return packLoaded(pack, attempt.plugins) ? null : 'pack_not_loaded';
+  return (attempt.plugins ?? []).length === 0 ? null : 'plugin_loaded';
 }
 
 function gateTail(finish) {
@@ -153,10 +207,17 @@ const refused = (finish) => finish.reason === 'gate' || finish.reason === 'error
 
 /**
  * Executes one planned run up to the point where a person has to review it.
+ * `pack` is the plan's skill pack; only a run of the pack's arm is started with it.
  * @returns {object} the last log record of the run
  */
-export function executeRun(dir, planned, { baseEnv = process.env, claude, now = () => new Date() }) {
+export function executeRun(dir, planned, { baseEnv = process.env, claude, now = () => new Date(), pack = null }) {
   const { run, profile } = planned;
+  const arm = planned.arm ?? null;
+  if (arm === PACK_ARM && !pack) throw new Error(`${run} is a run of the pack's arm and the plan has no pack`);
+  // The pack's own settings in the person's Claude Code folder would change what it does, in
+  // a way no run records: no run of either arm is started while one of those files exists.
+  const present = pack ? configFilesPresent(pack, baseEnv) : [];
+  if (present.length) throw new Error(`${present.join(', ')} exists: it changes what the pack ${pack.name} does. No run is started while it is there.`);
   const task = loadTask(planned.task);
   const folder = runDir(dir, run);
   const metrics = path.join(folder, 'metrics');
@@ -167,7 +228,7 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
     logRun(dir, full, now());
     return full;
   };
-  log({ stage: 'started', task: task.id, profile, repeat: planned.repeat, pilot: planned.pilot, ...versions(claude, env) });
+  log({ stage: 'started', task: task.id, profile, ...(arm ? { arm } : {}), ...(arm === PACK_ARM ? { pack: publicPack(pack) } : {}), repeat: planned.repeat, pilot: planned.pilot, ...versions(claude, env) });
 
   // A fresh demo, with worktrees inside the run folder rather than ~/wt.
   const repo = path.join(folder, 'demo-api');
@@ -200,10 +261,16 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
     profileSource: 'manual',
   });
   const wt = newWorktree(env, { taskId: task.id, slug: task.brief.title }).path;
-  const ctx = { claude, env, wt, dir, run, profileArgs: claudeArgs(resolveRole(chosen, 'planner', task.brief.risk)) };
+  const ctx = { claude, env, wt, dir, run, profileArgs: claudeArgs(resolveRole(chosen, 'planner', task.brief.risk)), pack: arm === PACK_ARM ? pack : null };
 
   const attempts = [];
+  const notOfItsArm = () => {
+    const fault = armFault(arm, pack, attempts.at(-1));
+    return fault ? log({ stage: 'failed', reason: fault, attempts, quota: attempts.at(-1).quota }) : null;
+  };
   attempts.push(runAgent(ctx, { attempt: 1, prompt: `Use the implementer sub-agent to implement briefs/${task.id}.json. Wait until it has finished, then reply with its agent report.` }));
+  const stopped = notOfItsArm();
+  if (stopped) return stopped;
   const tryFinish = () => {
     try {
       return finishWorktree(env, { taskId: task.id });
@@ -230,6 +297,10 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
       }),
     );
     finish = tryFinish();
+  }
+  if (attempts.length > 1) {
+    const stoppedLater = notOfItsArm();
+    if (stoppedLater) return stoppedLater;
   }
 
   const quota = attempts.at(-1).quota;

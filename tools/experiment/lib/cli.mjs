@@ -1,7 +1,9 @@
 // The command line every experiment shares. An experiment is a suite of tasks and
 // a way to plan its runs; e1.mjs and e2.mjs each give theirs to createMain.
 //
-//   init <dir> [--seed <n>] [--pilot]      (--pilot only where the suite plans one apart)
+//   init <dir> [--seed <n>] [--pilot] [--pack <descriptor>]
+//                                          (--pilot only where the suite plans one apart,
+//                                           --pack only where the suite has an arm with a skill pack)
 //   run <dir> [--pilot] [--limit <n>] [--claude <path>]
 //   review <dir>
 //   check <dir>
@@ -16,6 +18,10 @@
 // each task's hidden tests on the commit its run left, without merging anything.
 // `agent-review` uses your subscription too: one sterile reviewer agent per run,
 // the same reviewer for every profile, stopping near the quota limit like `run`.
+//
+// In a plan with a skill pack (lib/pack.mjs), `run` reads the pack's folder again
+// before it starts, and stops at the first run that did not start as its arm says:
+// that is a fault of the set-up, and more runs would only spend quota.
 
 import { existsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -23,6 +29,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { parseArgs } from 'node:util';
 import { writeAnalysis } from './analyze.mjs';
+import { checkPack } from './pack.mjs';
 import { loadPlan, readLog, runStates, savePlan } from './plan.mjs';
 import { findClaude } from '../../../adapters/claude-code/sterile.mjs';
 import { agentReviewRun, checkRun, committedRuns, pendingAgentReviews, pendingChecks } from './retro.mjs';
@@ -34,6 +41,11 @@ function defaultClaude() {
   return existsSync(local) ? local : 'claude';
 }
 
+const ARM_FAULTS = {
+  pack_not_loaded: 'the session did not start with the pack at the version of its descriptor',
+  plugin_loaded: "a session of the kit's arm started with a plug-in",
+};
+
 function lastQuota(dir) {
   const seen = readLog(dir).map((r) => r.agent_review?.quota ?? r.quota).filter((q) => q && Object.keys(q).length);
   return seen.at(-1) ?? {};
@@ -43,8 +55,9 @@ function lastQuota(dir) {
  * @param {object} suite
  * @param {string} suite.name      the suite's name, as plan.json records it: 'e1'
  * @param {number} suite.seed      the seed `init` uses when none is given
- * @param {(seed: number, options: object) => { plan: object, note: string }} suite.plan
- *   the plan `init` saves; `options.pilot` is true when --pilot was given
+ * @param {(seed: number, options: object, context: { env: object }) => { plan: object, note: string }} suite.plan
+ *   the plan `init` saves; `options.pilot` is true when --pilot was given, `options.pack`
+ *   is the path given with --pack. A plan with a skill pack carries it as `plan.pack`.
  */
 export function createMain(suite) {
   const script = `${suite.name}.mjs`;
@@ -59,6 +72,7 @@ export function createMain(suite) {
       options: {
         seed: { type: 'string' },
         pilot: { type: 'boolean' },
+        pack: { type: 'string' },
         limit: { type: 'string' },
         claude: { type: 'string' },
         reason: { type: 'string' },
@@ -73,7 +87,8 @@ export function createMain(suite) {
     if (command === 'init') {
       const seed = values.seed === undefined ? suite.seed : Number(values.seed);
       if (!Number.isInteger(seed)) throw new Error('--seed must be a whole number');
-      const { plan, note } = suite.plan(seed, values);
+      const { plan, note } = suite.plan(seed, values, { env: baseEnv });
+      if (values.pack !== undefined && !plan.pack) throw new Error(`${script} has no arm with a skill pack`);
       savePlan(dir, { suite: suite.name, ...plan });
       writeShims(dir);
       out(`planned ${plan.runs.length} runs in ${dir} (seed ${seed})${note ? `; ${note}` : ''}`);
@@ -92,10 +107,21 @@ export function createMain(suite) {
         counts[stage] = (counts[stage] ?? 0) + 1;
       }
       out(`${plan.runs.length} planned: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      for (const arm of plan.arms ?? []) {
+        const own = {};
+        for (const r of plan.runs.filter((x) => x.arm === arm)) {
+          const stage = states.get(r.run)?.stage ?? 'planned';
+          own[stage] = (own[stage] ?? 0) + 1;
+        }
+        out(`  ${arm}: ${Object.entries(own).map(([k, v]) => `${k} ${v}`).join(', ')}`);
+      }
+      if (plan.pack) out(`pack: ${plan.pack.name} ${plan.pack.version}${plan.pack.commit ? ` at ${plan.pack.commit.slice(0, 12)}` : ''}`);
       const q = lastQuota(dir);
       if (Object.keys(q).length) out(`last quota seen: ${Object.entries(q).map(([k, v]) => `${k} ${v}%`).join(', ')}`);
       const stuck = [...states.values()].filter((s) => s.stage === 'started');
       if (stuck.length) out(`interrupted before the gate (not counted): ${stuck.map((s) => s.run).join(', ')}`);
+      const failed = [...states.values()].filter((s) => s.stage === 'failed');
+      if (failed.length) out(`not runs of their arm (not counted): ${failed.map((s) => `${s.run} ${s.reason}`).join(', ')}`);
       return 0;
     }
 
@@ -105,21 +131,33 @@ export function createMain(suite) {
       // A .mjs or .js file is a stand-in agent run with node (the tests use one).
       const claude = /\.m?js$/.test(chosen) ? { command: process.execPath, args: [chosen] } : { command: chosen, args: [] };
       const limit = values.limit === undefined ? Infinity : Number(values.limit);
+      const pack = plan.pack ?? null;
+      let packChecked = false;
       let done = 0;
       for (const next of plan.runs) {
         if (done >= limit) break;
         if (values.pilot && !next.pilot) break;
         if (states.has(next.run)) continue;
+        // The pack's folder must still be what the plan was made with.
+        if (pack && !packChecked) {
+          checkPack(pack, baseEnv);
+          packChecked = true;
+        }
         const allowed = quotaAllows(lastQuota(dir));
         if (!allowed.ok) {
           out(`stopped: ${allowed.over.join(', ')}. Run again after the window resets; finished runs are kept.`);
           return 0;
         }
-        out(`${next.run} ${next.task}: running`);
-        const rec = executeRun(dir, next, { baseEnv, claude });
+        const label = `${next.run} ${next.task}${next.arm ? ` (${next.arm})` : ''}`;
+        out(`${label}: running`);
+        const rec = executeRun(dir, next, { baseEnv, claude, pack });
+        if (rec.stage === 'failed') {
+          out(`${label}: not a run of its arm: ${ARM_FAULTS[rec.reason] ?? rec.reason}. It is not counted, and no run after it was started.`);
+          return 1;
+        }
         const cost = rec.attempts.reduce((n, a) => n + (a.result?.total_cost_usd ?? 0), 0);
         const scope = rec.scope_blocked ? ', still outside the scope' : rec.first_scope === 'fail' ? ', back inside the scope on retry' : '';
-        out(`${next.run} ${next.task}: gate ${rec.gate_failed ? 'failed twice' : rec.first_gate === 'pass' ? 'passed' : 'passed on retry'}${scope}, ${rec.attempts.length} attempt(s), list price USD ${cost.toFixed(2)}, quota ${Object.entries(rec.quota).map(([k, v]) => `${k} ${v}%`).join(' ') || 'unknown'}`);
+        out(`${label}: gate ${rec.gate_failed ? 'failed twice' : rec.first_gate === 'pass' ? 'passed' : 'passed on retry'}${scope}, ${rec.attempts.length} attempt(s), list price USD ${cost.toFixed(2)}, quota ${Object.entries(rec.quota).map(([k, v]) => `${k} ${v}%`).join(' ') || 'unknown'}`);
         done++;
       }
       out(`${done} run(s) finished this time; review them with: node tools/experiment/${script} review "${dir}"`);

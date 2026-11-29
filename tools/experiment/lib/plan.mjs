@@ -11,6 +11,11 @@
 //
 // A plan can start with a pilot (one task with every profile), so the cost of a
 // run is known before the rest is started.
+//
+// A plan can have arms: the same task and profile run with the kit alone (`kit`)
+// and with an external skill pack loaded for that run (`pack`). The runs of the
+// arms are in one seeded order, so that neither arm runs first or at one time of
+// day. A plan without arms is as it was before there were arms.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,6 +23,9 @@ import path from 'node:path';
 export const PROFILES = ['ultra', 'max', 'pro'];
 // Each profile is reached through the plan name it belongs to, as a user would record it.
 export const PLAN_OF = { ultra: 'ultra', max: 'max', pro: 'pro' };
+export const KIT_ARM = 'kit';
+export const PACK_ARM = 'pack';
+export const ARMS = [KIT_ARM, PACK_ARM];
 
 /** mulberry32: a small seeded generator, so the order can be reproduced. */
 export function seeded(seed) {
@@ -43,24 +51,28 @@ function shuffle(list, rand) {
 /**
  * Every task with every profile `times` times, plus extra runs (`repeats`) to see
  * how much one setting varies. With a pilot task, its first runs come first;
- * everything else is in seeded order.
- * @returns {{ seed: number, pilot: string | null, runs: Array<{ run: string, task: string, profile: string, repeat: number, pilot: boolean }> }}
+ * everything else is in seeded order. With `arms`, every such run is planned once
+ * per arm and carries its arm.
+ * @returns {{ seed: number, pilot: string | null, arms?: string[], runs: Array<{ run: string, task: string, profile: string, arm?: string, repeat: number, pilot: boolean }> }}
  */
-export function buildPlan({ tasks, seed, pilot = null, repeats = [], profiles = PROFILES, times = 1 }) {
+export function buildPlan({ tasks, seed, pilot = null, repeats = [], profiles = PROFILES, times = 1, arms = null }) {
   if (tasks.length === 0) throw new Error('no tasks to plan');
   if (pilot !== null && !tasks.includes(pilot)) throw new Error(`pilot task ${pilot} is not in the catalogue`);
   const unknown = profiles.filter((p) => !PROFILES.includes(p));
   if (unknown.length > 0 || profiles.length === 0) throw new Error(`profiles must be among ${PROFILES.join(', ')}`);
   if (!Number.isInteger(times) || times < 1) throw new Error('times must be a whole number of 1 or more');
+  if (arms !== null && (arms.length === 0 || new Set(arms).size !== arms.length || arms.some((a) => !ARMS.includes(a)))) throw new Error(`arms must be among ${ARMS.join(', ')}, each once`);
   const rand = seeded(seed);
-  const all = tasks.flatMap((task) => profiles.flatMap((profile) => Array.from({ length: times }, (_, i) => ({ task, profile, repeat: i + 1 }))));
+  // Without arms a run has no `arm`, and the order is the one plans had before there were arms.
+  const cell = (task, profile, repeat) => (arms ?? [null]).map((arm) => (arm === null ? { task, profile, repeat } : { task, profile, arm, repeat }));
+  const all = tasks.flatMap((task) => profiles.flatMap((profile) => Array.from({ length: times }, (_, i) => cell(task, profile, i + 1)).flat()));
   for (const { task, profile, count } of repeats) {
-    for (let r = times + 1; r <= times + count; r++) all.push({ task, profile, repeat: r });
+    for (let r = times + 1; r <= times + count; r++) all.push(...cell(task, profile, r));
   }
   const first = shuffle(all.filter((r) => r.task === pilot && r.repeat === 1), rand);
   const rest = shuffle(all.filter((r) => !(r.task === pilot && r.repeat === 1)), rand);
   const runs = [...first, ...rest].map((r, i) => ({ run: `r${String(i + 1).padStart(2, '0')}`, ...r, pilot: i < first.length }));
-  return { seed, pilot, runs };
+  return arms === null ? { seed, pilot, runs } : { seed, pilot, arms, runs };
 }
 
 export const planFile = (dir) => path.join(dir, 'plan.json');

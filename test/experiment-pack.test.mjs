@@ -63,21 +63,36 @@ test('a descriptor with a wrong field is refused with every fault named', (t) =>
   assert.throws(bad({ entry_command: '/demo-pack:start now' }), /entry_command must be one slash command/);
   assert.throws(bad({ config_files: ['../settings.json'] }), /config_files must be a list of paths inside the person's Claude Code folder/);
   assert.throws(bad({ config_files: [path.resolve(sb.home, 'x')] }), /config_files must be a list/);
+  assert.throws(bad({ home_files: ['.demo-editor/../../x'] }), /home_files must be a list of paths inside the person's home folder/);
+  assert.throws(bad({ home_files: '.demo-editor/rules/x.md' }), /home_files must be a list/);
+  assert.throws(bad({ home_files: [path.resolve(sb.home, 'x')] }), /home_files must be a list/);
   assert.throws(() => loadPack(sb.join('沒有.json')), /no pack descriptor at/);
   const notJson = sb.join('壞的.json');
   writeFileSync(notJson, 'not json');
   assert.throws(() => loadPack(notJson), /is not JSON/);
   assert.equal(loadPack(makePack(sb, { descriptor: { entry_command: null, config_files: [] } }).file).entry_command, null);
+  // A descriptor may leave home_files out: the pack names no file outside the Claude Code folder.
+  assert.deepEqual(loadPack(makePack(sb, { descriptor: { home_files: undefined } }).file).home_files, []);
 });
 
-test("the pack's config files are looked for in the Claude Code folder of the environment, and only looked for", (t) => {
+test("the pack's config files are looked for in the Claude Code folder and the home folder of the environment, and only looked for", (t) => {
   const sb = createSandbox(t, 'pack-config');
   const pack = loadPack(makePack(sb).file);
+  assert.deepEqual([pack.config_files, pack.home_files], [['rules/demo-pack-models.md'], ['.demo-editor/rules/demo-pack-models.md']]);
   assert.deepEqual(configFilesPresent(pack, sb.env), []);
   const file = path.join(sb.home, '.claude', 'rules', 'demo-pack-models.md');
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, 'worker: a model');
   assert.deepEqual(configFilesPresent(pack, sb.env), [file]);
+  // The file a pack written for another tool names, in that tool's folder of the home folder.
+  const other = path.join(sb.home, '.demo-editor', 'rules', 'demo-pack-models.md');
+  mkdirSync(path.dirname(other), { recursive: true });
+  writeFileSync(other, 'worker: another model');
+  assert.deepEqual(configFilesPresent(pack, sb.env), [file, other]);
+  // With the Claude Code folder somewhere else, the home folder is still the home folder.
+  const moved = { ...sb.env, CLAUDE_CONFIG_DIR: sb.join('設定 config') };
+  assert.deepEqual(configFilesPresent(pack, moved), [other]);
+  assert.deepEqual(configFilesPresent({ ...pack, home_files: undefined }, moved), []);
 });
 
 test('the init event of a stream says which plug-ins a session started with', () => {

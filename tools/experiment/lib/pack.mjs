@@ -17,12 +17,16 @@
 //     "entry_command": "/demo-pack:start",   put before the prompt of a run, or null
 //     "hooks": false,
 //     "mcp_servers": false,
-//     "config_files": ["rules/demo-pack-models.md"]
+//     "config_files": ["rules/demo-pack-models.md"],
+//     "home_files": [".demo-editor/rules/demo-pack-models.md"]
 //   }
 //
 // `config_files` are files in the person's Claude Code folder that would change
-// what the pack does (its set-up writes them). The kit only looks whether they
-// exist; runs are not started while one does.
+// what the pack does (its set-up writes them). `home_files` are such files
+// elsewhere in the person's home folder, named from that folder: a pack written
+// for another tool first may name that tool's file in its skills, and a session
+// can read it. The field may be left out. The kit only looks whether these
+// files exist; runs are not started while one does.
 //
 // A pack with hooks or MCP servers is refused: none was tried, and both run
 // code of the pack's own in every session.
@@ -31,10 +35,15 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { tryGit } from '../../../core/git.mjs';
 import { claudeConfigDir } from '../../../adapters/claude-code/paths.mjs';
+import { homeDir } from '../../../collector/lib/paths.mjs';
 
 const LF = String.fromCharCode(10);
+const BACKSLASH = String.fromCharCode(92);
 const TEXT = ['name', 'version', 'source', 'license', 'path'];
 const isHex40 = (v) => typeof v === 'string' && v.length === 40 && [...v].every((c) => '0123456789abcdef'.includes(c));
+// A list of paths that stay inside the folder they are named from.
+const staysInside = (f) => typeof f === 'string' && f !== '' && !path.isAbsolute(f) && !f.split(BACKSLASH).join('/').split('/').includes('..');
+const isInsideList = (v) => Array.isArray(v) && v.every(staysInside);
 
 /** Reads and checks a descriptor; `dir` is the plug-in's folder, absolute. */
 export function loadPack(file) {
@@ -56,9 +65,9 @@ export function loadPack(file) {
   }
   for (const k of ['hooks', 'mcp_servers']) if (typeof d[k] !== 'boolean') wrong.push(`${k} must be true or false`);
   const files = d.config_files;
-  if (!Array.isArray(files) || files.some((f) => typeof f !== 'string' || f === '' || path.isAbsolute(f) || f.split(/[\\/]/).includes('..'))) {
-    wrong.push("config_files must be a list of paths inside the person's Claude Code folder");
-  }
+  const homeFiles = d.home_files ?? [];
+  if (!isInsideList(files)) wrong.push("config_files must be a list of paths inside the person's Claude Code folder");
+  if (!isInsideList(homeFiles)) wrong.push("home_files must be a list of paths inside the person's home folder");
   if (wrong.length) throw new Error(`${where}: ${wrong.join('; ')}`);
   return {
     name: d.name,
@@ -70,6 +79,7 @@ export function loadPack(file) {
     hooks: d.hooks,
     mcp_servers: d.mcp_servers,
     config_files: files,
+    home_files: homeFiles,
     dir: path.resolve(path.dirname(where), d.path),
   };
 }
@@ -121,9 +131,17 @@ export function checkPack(pack, env = process.env) {
   return found;
 }
 
-/** The descriptor's config files that exist in the person's Claude Code folder. Reads nothing else. */
+/**
+ * The descriptor's files that exist: `config_files` in the person's Claude Code
+ * folder, `home_files` in their home folder. Looks whether they exist and reads
+ * nothing.
+ */
 export function configFilesPresent(pack, env = process.env) {
-  return pack.config_files.map((f) => path.join(claudeConfigDir(env), f)).filter((f) => existsSync(f));
+  const named = [
+    ...pack.config_files.map((f) => path.join(claudeConfigDir(env), f)),
+    ...(pack.home_files ?? []).map((f) => path.join(homeDir(env), f)),
+  ];
+  return named.filter((f) => existsSync(f));
 }
 
 /** What a run of the pack's arm adds to the command line and to the prompt. */

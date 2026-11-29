@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makePack } from './helpers/pack.mjs';
@@ -175,6 +175,16 @@ test('a run that did not start as its arm says ends as failed; the pack taking o
     assert.throws(() => executeRun(dir, planned(`r0${arm === 'kit' ? 5 : 6}`, arm), { baseEnv, claude, pack }), /demo-pack-models\.md exists: it changes what the pack demo-pack does\. No run is started while it is there\./);
   }
   assert.deepEqual([runStates(dir).has('r05'), runStates(dir).has('r06'), existsSync(path.join(dir, 'runs', 'r05'))], [false, false, false]);
+
+  // The same for the file the pack names in another tool's folder of the home folder.
+  rmSync(file);
+  const elsewhere = path.join(sb.home, '.demo-editor', 'rules', 'demo-pack-models.md');
+  mkdirSync(path.dirname(elsewhere), { recursive: true });
+  writeFileSync(elsewhere, 'worker: another model');
+  for (const arm of ['kit', 'pack']) {
+    assert.throws(() => executeRun(dir, planned(`r0${arm === 'kit' ? 8 : 9}`, arm), { baseEnv, claude, pack }), /\.demo-editor.rules.demo-pack-models\.md exists: it changes what the pack demo-pack does\. No run is started while it is there\./);
+  }
+  assert.deepEqual([runStates(dir).has('r08'), runStates(dir).has('r09')], [false, false]);
 });
 
 test('what a session started is read from its stream', () => {

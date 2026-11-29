@@ -214,8 +214,9 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
   const { run, profile } = planned;
   const arm = planned.arm ?? null;
   if (arm === PACK_ARM && !pack) throw new Error(`${run} is a run of the pack's arm and the plan has no pack`);
-  // The pack's own settings in the person's Claude Code folder would change what it does, in
-  // a way no run records: no run of either arm is started while one of those files exists.
+  // The pack's own settings in the person's Claude Code folder, or elsewhere in their home
+  // folder, would change what it does, in a way no run records: no run of either arm is
+  // started while one of those files exists.
   const present = pack ? configFilesPresent(pack, baseEnv) : [];
   if (present.length) throw new Error(`${present.join(', ')} exists: it changes what the pack ${pack.name} does. No run is started while it is there.`);
   const task = loadTask(planned.task);

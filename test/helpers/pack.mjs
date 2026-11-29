@@ -42,6 +42,7 @@ export function makePack(sandbox, { checkout = false, descriptor = {} } = {}) {
     hooks: false,
     mcp_servers: false,
     config_files: ['rules/demo-pack-models.md'],
+    home_files: ['.demo-editor/rules/demo-pack-models.md'],
     ...descriptor,
   };
   const file = path.join(root, 'demo-pack.json');

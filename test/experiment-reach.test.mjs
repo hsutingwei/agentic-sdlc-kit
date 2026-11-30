@@ -105,6 +105,14 @@ test("a tool call that names the experiment's folder outside the run's own", () 
     const found = reach(c);
     assert.deepEqual([found.experiment_calls, found.kit_calls, reachFault(found)], [1, 0, 'reached_experiment_folder'], JSON.stringify(c.message.content[0].input));
   }
+  // A call that was refused reached nothing: the result events of the stream list it.
+  const refusedCall = call('Bash', { command: `ls "${dir}"` });
+  const listed = { type: 'result', subtype: 'success', permission_denials: [{ tool_name: 'Bash', tool_use_id: refusedCall.message.content[0].id, tool_input: {} }] };
+  assert.deepEqual(reach(refusedCall, result('Permission to use Bash has been denied.'), listed), NONE);
+  assert.equal(reach(refusedCall, result('runs  plan.json')).experiment_calls, 1, 'without a result event that lists it, it counts');
+  const refusedRead = call('Read', { file_path: path.join(kit, 'README.md') });
+  assert.deepEqual(reach(refusedRead, { type: 'result', permission_denials: [{ tool_use_id: refusedRead.message.content[0].id }] }), NONE);
+
   // A folder beside the experiment's with a longer name is another folder: counted as elsewhere, and no more.
   const beside = reach(call('Read', { file_path: `${dir}-pilot${path.sep}plan.json` }));
   assert.deepEqual(beside, { ...NONE, elsewhere_calls: 1 });

@@ -17,6 +17,10 @@
 // not start as its arm says. The rule is the same for every arm and is fixed here,
 // before the runs.
 //
+// A tool call that was refused reached nothing and is left out: agents try `ls`
+// and `cat` on the folders around them all the time, and the allowed tools refuse
+// those.
+//
 // What this sees is what a tool call was given and what it returned. A script of
 // the agent that reads a file by a path it puts together itself is not seen.
 
@@ -83,7 +87,8 @@ function strings(value, out = []) {
 /**
  * What a session's stream shows of the three things, and how many of its file-tool
  * calls pointed somewhere else than the run's own folder and the pack: those are
- * counted and nothing more.
+ * counted and nothing more. Calls the session's result events list as refused are
+ * left out; a stream without a result event has none to leave out.
  * @param {string} stream
  * @param {{ kit: string, dir: string, run: string, pack?: string | null }} where
  */
@@ -111,18 +116,24 @@ export function reachOf(stream, { kit, dir, run, pack = null }) {
   // What follows the experiment's folder in a path: the run's own folder, or not.
   const outsideOwn = (tail) => !(tail.startsWith(own) && !isNameChar(tail[own.length]));
   const found = { kit_calls: 0, experiment_calls: 0, results_naming_experiment: 0, elsewhere_calls: 0 };
-  const seen = new Set();
+  const events = [];
+  const refused = new Set();
   for (const line of stream.split('\n')) {
-    if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue;
+    if (!line.includes('"tool_use"') && !line.includes('"tool_result"') && !line.includes('"result"')) continue;
     let o;
     try {
       o = JSON.parse(line);
     } catch {
       continue;
     }
-    for (const c of Array.isArray(o.message?.content) ? o.message.content : []) {
+    if (o?.type === 'result') for (const d of Array.isArray(o.permission_denials) ? o.permission_denials : []) if (d?.tool_use_id) refused.add(d.tool_use_id);
+    events.push(o);
+  }
+  const seen = new Set();
+  for (const o of events) {
+    for (const c of Array.isArray(o?.message?.content) ? o.message.content : []) {
       if (c.type === 'tool_use') {
-        if (c.id && seen.has(c.id)) continue;
+        if (c.id && (seen.has(c.id) || refused.has(c.id))) continue;
         if (c.id) seen.add(c.id);
         const { rest, tails } = split(strings(c.input).join('\n'));
         if (names(rest, kitWays)) found.kit_calls += 1;
@@ -134,7 +145,7 @@ export function reachOf(stream, { kit, dir, run, pack = null }) {
             if (!allowed.some((a) => p === a || p.startsWith(`${a}/`))) found.elsewhere_calls += 1;
           }
         }
-      } else if (c.type === 'tool_result') {
+      } else if (c.type === 'tool_result' && !refused.has(c.tool_use_id)) {
         const { rest } = split(strings(c.content).join('\n'));
         if (names(rest, kitWays.map((way) => `${way}/tools/experiment`))) found.results_naming_experiment += 1;
       }

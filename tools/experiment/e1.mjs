@@ -6,6 +6,7 @@
 //   node tools/experiment/e1.mjs review <dir>
 //   node tools/experiment/e1.mjs check <dir>
 //   node tools/experiment/e1.mjs agent-review <dir> [--limit <n>] [--claude <path>] [--model <m>] [--effort <e>] [--no-prove]
+//   node tools/experiment/e1.mjs report-check <dir>
 //   node tools/experiment/e1.mjs status <dir>
 //   node tools/experiment/e1.mjs analyze <dir>
 //   node tools/experiment/e1.mjs exclude-time <dir> <run> --reason <text>

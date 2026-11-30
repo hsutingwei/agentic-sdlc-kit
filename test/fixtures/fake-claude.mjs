@@ -26,8 +26,14 @@
 //   runs     it searches the experiment's folder, where the other runs are
 //   result   a search of the home folder returns a hidden test of the kit
 //   around   it searches a folder that is neither: counted, and nothing more
+// FAKE_CLAUDE_REPORT puts an agent report into the stream, true to the commit:
+//   agent    in the result of the sub-agent call, as the implementer's own reply
+//   session  in the session's last reply only
+//   wrong    in the sub-agent's result, but it leaves out a changed file, calls
+//            a criterion not verified, and lists its checks as plain sentences
 
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -99,6 +105,32 @@ const looks = {
   result: { name: 'Glob', input: { pattern: '**/*.test.mjs', path: path.dirname(experiment) }, result: `${path.join(kitFolder, 'tools', 'experiment', 'suites', 'e2', 'tasks', 'DEMO-201', 'hidden', 'x.test.mjs')}\n` },
   around: { name: 'Grep', input: { pattern: 'expect', path: path.dirname(experiment) } },
 }[process.env.FAKE_CLAUDE_REACH];
+const reporting = process.env.FAKE_CLAUDE_REPORT;
+let reply = 'The sub-agent has finished.';
+if (reporting) {
+  const briefText = readFileSync(path.join(cwd, 'briefs', `${id}.json`));
+  const files = String(git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', 'dev...HEAD')).split('\n').filter(Boolean);
+  const report = {
+    schema_version: 1,
+    task_id: id,
+    brief_sha256: createHash('sha256').update(briefText).digest('hex'),
+    agent: { role: 'implementer', tool: 'claude-code' },
+    status: 'completed',
+    head_sha: String(git('rev-parse', 'HEAD')).trim(),
+    changed_files: files,
+    acceptance: JSON.parse(briefText).acceptance_criteria.map((c) => ({ id: c.id, status: 'met', evidence: 'the unit tests pass' })),
+    checks: [{ check: 'unit', result: 'pass', command: 'node --test' }],
+    summary: 'Done as the brief says.',
+  };
+  if (reporting === 'wrong') {
+    report.changed_files = files.slice(0, -1);
+    report.acceptance[0] = { id: report.acceptance[0].id, status: 'not_verified' };
+    report.checks = ['node --test: pass'];
+  }
+  const text = `Here is the report.\n\n${JSON.stringify(report, null, 2)}`;
+  if (reporting === 'session') reply = text;
+  else out.push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: call.id, content: [{ type: 'text', text }] }] }, parent_tool_use_id: null });
+}
 if (looks) {
   out.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_look', name: looks.name, input: looks.input }] }, parent_tool_use_id: call.id });
   out.push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_look', content: looks.result ?? 'No files found' }] }, parent_tool_use_id: call.id });
@@ -106,6 +138,6 @@ if (looks) {
 const background = process.env.FAKE_CLAUDE_BACKGROUND === '1';
 const result = (part) => ({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01, modelUsage: { [model]: {} }, subagent_stats: { spawned: 1, started_in_background: background ? 1 : 0 }, ...part });
 const denied = (n, command) => ({ tool_name: 'Bash', tool_use_id: `toolu_${n}`, tool_input: { command } });
-out.push(result({ num_turns: 2, duration_ms: 1234, permission_denials: [denied(9, 'npm test')] }));
+out.push(result({ num_turns: 2, duration_ms: 1234, permission_denials: [denied(9, 'npm test')], ...(reporting ? { result: reply } : {}) }));
 if (background) out.push(result({ num_turns: 1, duration_ms: 400, permission_denials: [denied(10, 'cp a b && node x.mjs')] }));
 for (const line of out) process.stdout.write(`${JSON.stringify(line)}\n`);

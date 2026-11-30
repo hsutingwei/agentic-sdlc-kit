@@ -8,6 +8,7 @@
 //   review <dir>
 //   check <dir>
 //   agent-review <dir> [--limit <n>] [--claude <path>] [--model <m>] [--effort <e>] [--no-prove]
+//   report-check <dir>
 //   status <dir>
 //   analyze <dir>
 //   exclude-time <dir> <run> --reason <text>
@@ -18,6 +19,8 @@
 // each task's hidden tests on the commit its run left, without merging anything.
 // `agent-review` uses your subscription too: one sterile reviewer agent per run,
 // the same reviewer for every profile, stopping near the quota limit like `run`.
+// `report-check` needs nobody and no subscription: it holds every run's agent
+// report against the commit the run left (lib/report-retro.mjs) and prints counts.
 //
 // In a plan with a skill pack (lib/pack.mjs), `run` reads the pack's folder again
 // before it starts, and stops at the first run that did not start as its arm says:
@@ -35,6 +38,7 @@ import { findClaude } from '../../../adapters/claude-code/sterile.mjs';
 import { agentReviewRun, checkRun, committedRuns, pendingAgentReviews, pendingChecks } from './retro.mjs';
 import { beginReview, completeReview, excludeReviewTime, pauseReview, pendingReviews, reviewMaterial } from './review.mjs';
 import { REACH_FAULTS } from './reach.mjs';
+import { writeReportChecks } from './report-retro.mjs';
 import { executeRun, quotaAllows } from './run.mjs';
 
 function defaultClaude() {
@@ -62,7 +66,7 @@ function lastQuota(dir) {
  */
 export function createMain(suite) {
   const script = `${suite.name}.mjs`;
-  const usage = `usage: ${script} init|run|review|check|agent-review|status|analyze|exclude-time <dir> [options]`;
+  const usage = `usage: ${script} init|run|review|check|agent-review|report-check|status|analyze|exclude-time <dir> [options]`;
 
   return async function main(argv, { out = console.log, input = process.stdin, output = process.stdout, baseEnv = process.env } = {}) {
     const [command, dirArg, ...rest] = argv;
@@ -244,6 +248,26 @@ export function createMain(suite) {
       const all = committedRuns(dir).filter((s) => s.agent_review?.sha === s.head_sha);
       const accepted = all.filter((s) => s.agent_review.decision === 'accept').length;
       out(`${all.length} of ${committedRuns(dir).length} run(s) reviewed: ${accepted} accepted, ${all.length - accepted} left for a person`);
+      return 0;
+    }
+
+    if (command === 'report-check') {
+      const { summary: s, file } = writeReportChecks(dir, { baseEnv });
+      const counts = (o) => Object.entries(o).map(([k, v]) => `${k} ${v}`).join(', ');
+      const kinds = (o) => Object.entries(o).filter(([, n]) => n > 0).map(([k, n]) => `  ${k} ${n}`);
+      out(`${s.runs} run(s) with a commit: ${counts(s.verdicts)}`);
+      out(`leaving aside reports that are only not in the contract's form: ${counts(s.apart_from_form)}`);
+      out(`the report was taken from: ${counts(s.report_from)}`);
+      out(`how the reports list their checks: ${counts(s.form.checks)}`);
+      out(`reports with a field the contract does not have: ${s.form.extra_fields}; with an entry of a criterion without a status: ${s.form.entries_without_status}`);
+      for (const [label, groups] of [['profile', s.by_profile], ['arm', s.by_arm]]) {
+        for (const [name, g] of Object.entries(groups)) out(`  ${label} ${name}: ${g.runs} run(s), ${counts({ PASS: g.PASS, ISSUES: g.ISSUES, BLOCKED: g.BLOCKED })}`);
+      }
+      out('runs with each kind of issue:');
+      for (const line of kinds(s.issues).length ? kinds(s.issues) : ['  none']) out(line);
+      out('runs with each kind of note:');
+      for (const line of kinds(s.notes).length ? kinds(s.notes) : ['  none']) out(line);
+      out(`one line per run, kept local: ${file}`);
       return 0;
     }
 

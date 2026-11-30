@@ -6,6 +6,7 @@
 //   node tools/experiment/e2.mjs run <dir> [--limit <n>] [--claude <path>]
 //   node tools/experiment/e2.mjs check <dir>
 //   node tools/experiment/e2.mjs agent-review <dir> [--limit <n>] [--claude <path>] [--model <m>] [--effort <e>] [--no-prove]
+//   node tools/experiment/e2.mjs report-check <dir>
 //   node tools/experiment/e2.mjs status <dir>
 //   node tools/experiment/e2.mjs analyze <dir>
 //

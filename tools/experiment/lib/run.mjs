@@ -103,28 +103,44 @@ export function runEnv(baseEnv, { metrics, bin, tmp }) {
   return env;
 }
 
-function summarizeStream(text) {
-  let result = null;
+/**
+ * What the result events of a stream say about the session. A session has one
+ * result event when it waits for its sub-agent, and one more for every time it
+ * goes on after a sub-agent that ran in the background has finished. Each event
+ * carries the totals of the session so far for the cost and the models, and its
+ * own part for the turns, the time and the refused commands: those are added up.
+ * Null when the stream has no result event.
+ */
+export function summarizeStream(text) {
+  const events = [];
   for (const line of text.split('\n')) {
     if (!line.includes('"result"')) continue;
     try {
       const o = JSON.parse(line);
-      if (o.type === 'result') {
-        result = {
-          subtype: o.subtype,
-          is_error: o.is_error === true,
-          num_turns: o.num_turns,
-          duration_ms: o.duration_ms,
-          total_cost_usd: o.total_cost_usd,
-          models: Object.keys(o.modelUsage ?? {}),
-          denials: Array.isArray(o.permission_denials) ? o.permission_denials.length : null,
-        };
-      }
+      if (o.type === 'result') events.push(o);
     } catch {
       // other output
     }
   }
-  return result;
+  if (events.length === 0) return null;
+  const last = events.at(-1);
+  const added = (pick) => (events.some((o) => typeof pick(o) === 'number') ? events.reduce((n, o) => n + (typeof pick(o) === 'number' ? pick(o) : 0), 0) : undefined);
+  // A refused command is counted once, by the id of its call; one without an id counts by itself.
+  const refused = new Set();
+  let unnamed = 0;
+  for (const o of events) for (const d of Array.isArray(o.permission_denials) ? o.permission_denials : []) d?.tool_use_id ? refused.add(d.tool_use_id) : (unnamed += 1);
+  const background = last.subagent_stats?.started_in_background;
+  return {
+    subtype: last.subtype,
+    is_error: events.some((o) => o.is_error === true),
+    num_turns: added((o) => o.num_turns),
+    duration_ms: added((o) => o.duration_ms),
+    total_cost_usd: last.total_cost_usd,
+    models: [...new Set(events.flatMap((o) => Object.keys(o.modelUsage ?? {})))],
+    denials: events.some((o) => Array.isArray(o.permission_denials)) ? refused.size + unnamed : null,
+    events: events.length,
+    background_subagents: typeof background === 'number' ? background : null,
+  };
 }
 
 function countFiles(dir) {

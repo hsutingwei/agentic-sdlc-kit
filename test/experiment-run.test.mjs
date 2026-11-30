@@ -12,7 +12,7 @@ import { loadTasks } from '../collector/lib/tasks.mjs';
 import { loadPack } from '../tools/experiment/lib/pack.mjs';
 import { runStates } from '../tools/experiment/lib/plan.mjs';
 import { checkRun, runContext } from '../tools/experiment/lib/retro.mjs';
-import { executeRun, quotaAllows, runEnv, streamFacts } from '../tools/experiment/lib/run.mjs';
+import { executeRun, quotaAllows, runEnv, streamFacts, summarizeStream } from '../tools/experiment/lib/run.mjs';
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-claude.mjs');
 const claude = { command: process.execPath, args: [FAKE] };
@@ -164,8 +164,10 @@ test('a run that did not start as its arm says ends as failed; the pack taking o
   assert.equal(runStates(dir).has('r03'), false, 'nothing was started');
 
   // The session named a model for a sub-agent of the pack: the profile no longer decides alone.
-  const taken = executeRun(dir, planned('r04', 'pack'), { baseEnv: { ...baseEnv, FAKE_CLAUDE_SUBAGENT: 'demo-pack:demo-worker opus', FAKE_CLAUDE_MEMORY: '1' }, claude, pack });
+  const taken = executeRun(dir, planned('r04', 'pack'), { baseEnv: { ...baseEnv, FAKE_CLAUDE_SUBAGENT: 'demo-pack:demo-worker opus', FAKE_CLAUDE_MEMORY: '1', FAKE_CLAUDE_BACKGROUND: '1' }, claude, pack });
   assert.deepEqual([taken.stage, taken.attempts[0].subagents, taken.attempts[0].subagent_models, taken.attempts[0].memory_files], ['review', { 'demo-pack:demo-worker': 1 }, ['opus'], 1]);
+  // That session went on after a sub-agent in the background: two result events, counted together.
+  assert.deepEqual([taken.attempts[0].result.events, taken.attempts[0].result.denials, taken.attempts[0].result.num_turns, taken.attempts[0].result.background_subagents], [2, 2, 3, 1]);
 
   // The pack's own settings file in the person's Claude Code folder: no run of either arm starts.
   const file = path.join(sb.home, '.claude', 'rules', 'demo-pack-models.md');
@@ -185,6 +187,26 @@ test('a run that did not start as its arm says ends as failed; the pack taking o
     assert.throws(() => executeRun(dir, planned(`r0${arm === 'kit' ? 8 : 9}`, arm), { baseEnv, claude, pack }), /\.demo-editor.rules.demo-pack-models\.md exists: it changes what the pack demo-pack does\. No run is started while it is there\./);
   }
   assert.deepEqual([runStates(dir).has('r08'), runStates(dir).has('r09')], [false, false]);
+});
+
+test('a stream with more than one result event: the parts are added up, the totals are the last', () => {
+  const lines = (...objects) => objects.map((o) => `${JSON.stringify(o)}\n`).join('');
+  const denied = (id) => ({ tool_name: 'Bash', tool_use_id: id, tool_input: { command: 'x' } });
+  const part = (more) => ({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.34, modelUsage: { 'demo-model': {} }, ...more });
+  assert.equal(summarizeStream(lines({ type: 'system', subtype: 'init' })), null);
+  const one = summarizeStream(lines(part({ num_turns: 7, duration_ms: 900, permission_denials: [denied('a'), denied('b')], subagent_stats: { started_in_background: 0 } })));
+  assert.deepEqual(one, { subtype: 'success', is_error: false, num_turns: 7, duration_ms: 900, total_cost_usd: 0.34, models: ['demo-model'], denials: 2, events: 1, background_subagents: 0 });
+  const two = summarizeStream(
+    lines(
+      part({ num_turns: 5, duration_ms: 100, permission_denials: [denied('a'), denied('b'), denied('c')], subagent_stats: { started_in_background: 1 } }),
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'the word "result" in a line that is no result event' }] } },
+      part({ num_turns: 1, duration_ms: 50, permission_denials: [denied('c'), { tool_name: 'Bash' }], modelUsage: { 'demo-model': {}, 'demo-small': {} }, subagent_stats: { started_in_background: 1 } }),
+    ),
+  );
+  assert.deepEqual(two, { subtype: 'success', is_error: false, num_turns: 6, duration_ms: 150, total_cost_usd: 0.34, models: ['demo-model', 'demo-small'], denials: 4, events: 2, background_subagents: 1 });
+  // An error in any part is an error of the session; a stream from before these fields has none of them.
+  const old = summarizeStream(lines({ type: 'result', subtype: 'error_during_execution', is_error: true, total_cost_usd: 0.1 }, part({ num_turns: 1 })));
+  assert.deepEqual([old.is_error, old.num_turns, old.duration_ms, old.denials, old.background_subagents], [true, 1, undefined, null, null]);
 });
 
 test('what a session started is read from its stream', () => {

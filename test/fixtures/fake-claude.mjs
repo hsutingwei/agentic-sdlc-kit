@@ -19,6 +19,8 @@
 // one sub-agent call: of the kit's implementer without a model, or of the kind
 // and model in FAKE_CLAUDE_SUBAGENT ("demo-pack:demo-worker opus").
 // FAKE_CLAUDE_MEMORY=1 writes a file into the session's memory folder.
+// FAKE_CLAUDE_BACKGROUND=1 ends the stream with two result events, as a session
+// does that went on after a sub-agent it had started in the background.
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -82,6 +84,10 @@ const out = [
   { type: 'system', subtype: 'init', model, plugins, memory_paths: { auto: memory } },
   { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Starting the sub-agent.' }, call] }, parent_tool_use_id: null },
   { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.42, resetsAt: 1795000000 }, seven_day: { utilization: 0.1, resetsAt: 1795500000 } } } },
-  { type: 'result', subtype: 'success', is_error: false, num_turns: 2, duration_ms: 1234, total_cost_usd: 0.01, modelUsage: { [model]: {} }, permission_denials: [{ tool_name: 'Bash', tool_use_id: 'toolu_9', tool_input: { command: 'npm test' } }] },
 ];
+const background = process.env.FAKE_CLAUDE_BACKGROUND === '1';
+const result = (part) => ({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01, modelUsage: { [model]: {} }, subagent_stats: { spawned: 1, started_in_background: background ? 1 : 0 }, ...part });
+const denied = (n, command) => ({ tool_name: 'Bash', tool_use_id: `toolu_${n}`, tool_input: { command } });
+out.push(result({ num_turns: 2, duration_ms: 1234, permission_denials: [denied(9, 'npm test')] }));
+if (background) out.push(result({ num_turns: 1, duration_ms: 400, permission_denials: [denied(10, 'cp a b && node x.mjs')] }));
 for (const line of out) process.stdout.write(`${JSON.stringify(line)}\n`);

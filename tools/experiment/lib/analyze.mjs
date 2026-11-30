@@ -39,7 +39,7 @@ export const RUN_COLUMNS = [
   'reviewer_model', 'reviewer_effort', 'reviewer_wall_s', 'reviewer_cost_usd',
   'estimate_h', 'human_h', 'efficiency', 'data_quality', 'ai_h', 'agent_wall_s', 'list_cost_usd',
   'input_tokens', 'output_tokens', 'cache_write_tokens', 'cache_read_tokens', 'five_hour_pct_after', 'seven_day_pct_after',
-  'models', 'plugins', 'subagents', 'subagent_models', 'denials', 'memory_files',
+  'models', 'plugins', 'subagents', 'subagent_models', 'denials', 'result_events', 'background_subagents', 'memory_files',
 ];
 export const ARM_COLUMNS = [
   'arm', 'profile', 'runs', 'no_change', 'hidden_checked', 'hidden_passed', 'first_gate_passed', 'retries', 'timed_out', 'outside_scope_runs',
@@ -114,6 +114,8 @@ export function runRows(dir, { now = new Date() } = {}) {
       subagents: recorded ? Object.entries(kinds).sort().map(([kind, n]) => `${kind} x${n}`).join('; ') : null,
       subagent_models: recorded ? union((a) => a.subagent_models ?? []).join('; ') : null,
       denials: counted((a) => a.result?.denials),
+      result_events: counted((a) => a.result?.events),
+      background_subagents: counted((a) => a.result?.background_subagents),
       memory_files: attempts.some((a) => typeof a.memory_files === 'number') ? Math.max(...attempts.map((a) => a.memory_files ?? 0)) : null,
       _committed: Boolean(s.head_sha),
       _plugin_agents: Object.keys(kinds).some((kind) => kind.includes(':')),

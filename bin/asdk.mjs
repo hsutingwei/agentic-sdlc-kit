@@ -18,6 +18,7 @@ const COMMANDS = {
   report: { load: () => import('../collector/cli/report.mjs'), fn: 'runReport', help: 'write tasks.csv and summary.md' },
   usage: { load: () => import('../collector/cli/usage.mjs'), fn: 'runUsage', help: 'token usage by model and agent type' },
   wt: { load: () => import('../orchestration/cli/wt.mjs'), fn: 'runWt', help: 'create and finish a task worktree' },
+  'agent-report': { load: () => import('../orchestration/cli/agent-report.mjs'), fn: 'runAgentReport', help: "check an agent's report against the worktree" },
   gate: { load: () => import('../governance/gate/cli.mjs'), fn: 'runGateCommand', help: 'run a configured gate and record the result' },
   profile: { load: () => import('../governance/profiles/cli.mjs'), fn: 'runProfile', help: 'model, effort and verifiers per role for a plan' },
   rules: { load: () => import('../governance/gate/rules-cli.mjs'), fn: 'runRules', help: 'test the rules made from mistakes and check the code against them' },
@@ -30,7 +31,7 @@ const COMMANDS = {
 
 function usage() {
   const lines = ['usage: asdk <command> [options]', '', 'commands:'];
-  for (const [name, c] of Object.entries(COMMANDS)) lines.push(`  ${name.padEnd(10)}${c.help}`);
+  for (const [name, c] of Object.entries(COMMANDS)) lines.push(`  ${name.padEnd(14)}${c.help}`);
   return lines.join('\n');
 }
 

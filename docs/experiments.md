@@ -584,10 +584,10 @@ itself. No number above was changed.
 
 Found on 2026-11-30, while the rule for E3 was written. The same script lies in
 the experiment's folder, next to the folder of every run, and an agent knows
-where it is itself. In 14 of the 48 runs the agent tried `ls` or `cat` on the
-experiment's folder; the allowed tools refused all of them. In three runs it
-searched that folder with the search tool, which is allowed, for the verifier's
-code. Two of the searches returned nothing.
+where it is itself. In 14 of the 48 runs the agent tried a shell command on the
+experiment's folder, `ls` in 13 and `grep` in one; the allowed tools refused all
+of them. In three runs it searched that folder with the search tool, which is
+allowed, for the verifier's code. Two of the searches returned nothing.
 
 The third, in a `pro` run of DEMO-202, returned 14 lines from the worktrees of
 six other runs: lines of their tests and code that matched what it was looking

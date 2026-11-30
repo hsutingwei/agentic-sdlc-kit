@@ -13,6 +13,23 @@ until 1.0 the command line and file formats may still change.
 - Found while reading the pilot's streams, and added to E1 and E2: in some runs
   the agent read the kit's own repository, which also holds the hidden tests. No
   tool result of any run names them. No number was changed.
+- Found after that, and added to E2: one run of 48 searched the experiment's
+  folder and was shown lines of other runs, four of them from runs of its own
+  task. No number was changed and no run was taken out.
+
+### Experiments: what a run is given and what it may reach (after the E3 pilot)
+
+- Every run of an experiment has its own copy of the kit in its run folder,
+  without the kit's tests and without the experiment's tasks, hidden tests and
+  solutions. Its `asdk` command and the hooks of its demo project start the
+  copy, and no variable of its environment names the kit's own folder.
+- A run whose stream shows a tool call into the kit's own folder, a tool call
+  into the experiment's folder outside its own, or a tool result that names the
+  hidden tests' folder ends as `failed` and is not counted. Refused calls are
+  left out. `run` stops there and `status` and the analysis list such runs.
+- The runner reads every result event of a session's stream: turns and refused
+  commands are added up. New columns in `runs.csv`: `result_events`,
+  `background_subagents`, `elsewhere_calls`.
 
 ### Experiment E3, prepared before any run (E3b)
 

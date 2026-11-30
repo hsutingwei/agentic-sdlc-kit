@@ -39,8 +39,10 @@ folder. Nothing else crossed between runs that the saved streams show
 Found the same day, after the pilot of E3: in 7 of the 42 runs the agent looked
 into the kit's own repository (17 calls), which also holds the hidden tests and
 the reference solutions. No tool result of any run names the folder they are in.
-See "Found later: agents read the kit's own code" under E2. No number below was
-changed.
+Two runs searched the experiment's folder itself, where the other runs are; both
+searches returned nothing. See "Found later: agents read the kit's own code" and
+"Found later: one run was shown lines of other runs" under E2. No number below
+was changed.
 
 ### Design
 
@@ -555,7 +557,9 @@ Every call of the later runs with such a name was read: none read or ran a file
 an earlier run had left. In three cases every call was refused before anything
 was written; in the fourth, one attempt to write a script was refused because an
 earlier run's file was there. So the runs of a task were not kept apart as the
-design assumed, and the saved streams show nothing that crossed between them.
+design assumed, and the saved streams show nothing that crossed between them
+through that folder. (Something did cross another way: see "Found later: one run
+was shown lines of other runs".)
 The search sees only paths written out in a tool call. From E3 on, every run has
 a temp folder of its own. No number above was changed.
 
@@ -576,13 +580,36 @@ solution as far as the saved streams show, and nothing kept a run from it. The
 search sees what a tool call returned, not what a script of the agent read by
 itself. No number above was changed.
 
+### Found later: one run was shown lines of other runs
+
+Found on 2026-11-30, while the rule for E3 was written. The same script lies in
+the experiment's folder, next to the folder of every run, and an agent knows
+where it is itself. In 14 of the 48 runs the agent tried `ls` or `cat` on the
+experiment's folder; the allowed tools refused all of them. In three runs it
+searched that folder with the search tool, which is allowed, for the verifier's
+code. Two of the searches returned nothing.
+
+The third, in a `pro` run of DEMO-202, returned 14 lines from the worktrees of
+six other runs: lines of their tests and code that matched what it was looking
+for. Four of the 14 came from two earlier runs of the same task: two lines of
+the server's code and two of a test. The run opened none of those files. Its ten
+calls after the search wrote its own scenarios, edited the README and committed;
+none changed its code. Its change passes the hidden tests, like all 48.
+
+So one run of 48 saw a few lines of other agents' work on its own task, late in
+its own work. That is not what "each run alone" means, and it is reported here
+as it is. No number above was changed, and no run was taken out: the rule that
+would take it out was written after the results were known. In E1, two runs
+searched the experiment's folder and got nothing back; in the pilot of E2, one.
+From E3 on, such a run is not counted (see "Changed after the pilot" under E3).
+
 ## E3: the E2 tasks with the kit alone and with an external skill pack
 
 **Status:** the pilot was made on 2026-11-29 (E3c), eight runs that are not part
-of the results; see "Pilot results". None of the 64 runs has been made.
-Everything from "Question" to "Limits" was written before any run (E3b), except
-what is marked as added later. What was checked before the design (E3a) is in
-[the spike](spike/skill-pack-headless.md).
+of the results; see "Pilot results" and "Changed after the pilot". None of the
+64 runs has been made. Everything from "Question" to "Limits" was written before
+any run (E3b), except what is marked as added later. What was checked before the
+design (E3a) is in [the spike](spike/skill-pack-headless.md).
 
 ### Question
 
@@ -642,6 +669,21 @@ must not be read as an answer to that.
 - **A temp folder for every run**, inside its run folder, and another for what
   runs on its change afterwards. E1 and E2 did not have this (see "Found later"
   in both).
+- **A copy of the kit for every run** (added after the pilot), inside its run
+  folder, without the kit's tests and without the experiment's tasks, hidden
+  tests and solutions. The `asdk` command of the run and the hooks of its demo
+  project start that copy, and no variable of the run's environment names the
+  kit's own folder. An agent may read how the kit works, as it did in E2; it is
+  not given the way to the hidden tests.
+- **A run that reaches the kit's own folder or the other runs is not counted**
+  (added after the pilot). Every session's stream is read for a tool call that
+  names a path in the kit's own folder, a tool call that names the experiment's
+  folder outside the run's own, and a tool result that names the folder the
+  hidden tests are in. A tool call that was refused reached nothing and is left
+  out. A run with one of the three ends as `failed`, is not counted and is not
+  repeated, and `run` stops there, as for a run that is not of its arm. The rule
+  is the same for both arms and is in the code
+  ([reach.mjs](../tools/experiment/lib/reach.mjs)).
 - **A run is of its arm only if its stream says so.** The init event of a
   session lists the plug-ins it started with. A session of the pack's arm must
   list the pack at the version of its descriptor; a session of the kit's arm
@@ -755,22 +797,50 @@ Seen in the pilot and not part of the design:
    both and the time is the runner's own, so those stand; the refused commands
    and the turns it recorded are those of the last part only.
 
-No task, no rule and no code was changed after the pilot. Points 1, 3 and 5 are
-open: what is done about them before the 64 runs will be listed here.
+### Changed after the pilot
+
+All of it before any of the 64 runs. No task was changed, and nothing under
+"What counts as a difference". Each change holds for both arms alike.
+
+- **The pack lies in a folder of its own** (point 1): the descriptor and the
+  checkout, nothing else. A set-up matter; no code.
+- **Every run has its own copy of the kit, without the experiment** (point 3).
+  See "Design". The command and the copy lie in the run's folder and not beside
+  the runs, so that every path a run is given is in its own folder.
+- **A run that reaches the kit's own folder or the other runs is not counted**
+  (point 3, and what was then found in E2: one run was shown lines of other
+  runs). See "Design". By the saved streams, no run of the pilot would have been
+  taken out.
+- **The runner reads every result event of a stream** (point 5): the turns and
+  the refused commands are added up, the cost is the last event's total. A run
+  also records how many result events its stream has and how many sub-agents
+  ran in the background.
+- **Every run records how many of its file-tool calls pointed outside its own
+  folder and the pack.** Reported by arm; no rule is fixed for it.
+
+Two runs were then made with the real Claude Code to see the changes work, in a
+folder that is thrown away: DEMO-202 with `pro`, once in each arm (USD 0.92 with
+one review). Both were runs of their arm: the session of the kit's arm listed no
+plug-in, which had not been seen through the runner before. Both passed the gate
+and the hidden tests, the hooks recorded through the copy, and neither named the
+kit's own folder or the experiment's outside its own. The session of the kit's
+arm used haiku next to sonnet and the one with the pack did not, as in the pilot
+(point 4). That is one run of each arm: it says where to look in the results,
+not what is so. The seven-day quota stood at 40 % afterwards.
 
 ### How to run it
 
 The descriptor is written by the person, next to the pack, outside this
-repository.
+repository, in a folder that holds the two and nothing else.
 
 ```sh
-node tools/experiment/e3.mjs init ~/asdk-e3-pilot --pack ~/asdk-e3/packs/pack.json --pilot
+node tools/experiment/e3.mjs init ~/asdk-e3-pilot --pack ~/e3-pack/pack.json --pilot
 node tools/experiment/e3.mjs run ~/asdk-e3-pilot
 node tools/experiment/e3.mjs check ~/asdk-e3-pilot
 node tools/experiment/e3.mjs agent-review ~/asdk-e3-pilot --limit 2   # only to see the reviewer run
 node tools/experiment/e3.mjs analyze ~/asdk-e3-pilot
 
-node tools/experiment/e3.mjs init ~/asdk-e3-runs --pack ~/asdk-e3/packs/pack.json
+node tools/experiment/e3.mjs init ~/asdk-e3-runs --pack ~/e3-pack/pack.json
 node tools/experiment/e3.mjs run ~/asdk-e3-runs            # stops by itself near the quota limit
 node tools/experiment/e3.mjs check ~/asdk-e3-runs
 node tools/experiment/e3.mjs agent-review ~/asdk-e3-runs
@@ -803,6 +873,11 @@ will say whether that holds.
   runs are not started while either file is there; that is all the kit can say.
 - The temp folder of a run keeps apart what honours the temp folder of the
   environment. A script that writes to a fixed path elsewhere is not kept apart.
+- (Added after the pilot.) The check of what a run reached reads what a tool
+  call was given and what it returned. A script of the agent that reads a file
+  by a path it puts together itself is not seen, and neither is a look into
+  another experiment's folder on the same machine, such as the pilot's. Which
+  calls were refused is taken from the session's own list.
 - One machine (Windows), one version of Claude Code, one period of time.
 - No run without the kit: E3, like E1 and E2, does not show how much faster work
   with the kit is.

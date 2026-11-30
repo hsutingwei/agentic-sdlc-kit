@@ -5,6 +5,29 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Agent reports checked against the commit (P7a)
+
+- `asdk agent-report check <ID> [--file <path>] [--json]`: finds the agent
+  report in an agent's reply and compares it with the `agent-report` contract,
+  the task, the brief on the integration branch, the commit the task branch is
+  at, the files that commit changes, what the kit recorded for that commit, and
+  the criteria of the brief. The answer is PASS, ISSUES or BLOCKED, each issue
+  listed; what could not be compared is a note. Exit 0 for PASS, 1 otherwise.
+  It decides no merge and runs nothing again
+  ([ADR-0010](docs/adr/0010-report-verification.md)).
+- A new event, `agent-report.check`, with the verdict, the counts and the kinds
+  of issue. No path, criterion or text of the report is kept.
+- Experiments: `report-check <dir>` holds the report of every run against the
+  commit the run left, with nobody's subscription, and prints counts.
+- Measured on the 154 kept runs of E1, E2 and E3, after the fact: one report is
+  valid by the contract, and the other 153 list their checks in a form of their
+  own, because the implementer's instructions give none. Form aside, one report
+  leaves out files of its change, none names a wrong task, brief or commit, and
+  37 say themselves that a criterion is not verified or the work partial; all
+  of those changes pass their hidden tests
+  ([experiments.md](docs/experiments.md)). What is done about the instructions
+  is open.
+
 ### Experiment E3, results (E3d)
 
 - The 64 runs were made: the eight E2 tasks with `max` and `pro`, with the kit

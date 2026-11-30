@@ -1,5 +1,9 @@
 # Experiments
 
+E1, E2 and E3 are below, in the order they were made. At the end:
+[agent reports against the commits](#agent-reports-against-the-commits-measured-afterwards),
+counted over the runs of all three after the fact.
+
 ## E1: the same tasks with the ultra, max and pro profiles
 
 **Status:** done. All 42 runs (E1b); then the hidden tests and one reviewer agent
@@ -1090,3 +1094,114 @@ sittings differ in this.
 As for the kit's folder, the check reads what a tool call was given and what it
 returned; a script that reads a file by itself is not seen. What is done about
 the machine's temp folder in a later experiment is open.
+
+## Agent reports against the commits, measured afterwards
+
+**Status:** made on 2026-11-30 (P7a), on the runs of E1, E2 and E3 as they are
+kept. No run was made for it and no result above was changed.
+
+### Question
+
+Every run ends with the implementer's report: the commit, the files changed,
+the checks run, and for each acceptance criterion whether it is met. The kit
+now checks such a report against the commit
+([ADR-0010](adr/0010-report-verification.md)). How often does a report disagree
+with what is there?
+
+### How it was counted
+
+For every run that left a commit, the report of its last attempt is taken from
+the saved stream: the implementer's own reply, or, where the stream does not
+have it, the session's last reply (2 runs of E3). It is checked as
+`asdk agent-report check` checks one: against the `agent-report` contract, the
+task, the brief on `dev` as it was before the change, the commit the run left,
+the files that commit changes, what the gate recorded for that commit, and the
+criteria of the brief. Nothing is run again and nothing is written into a
+run's folder.
+
+```
+node tools/experiment/e3.mjs report-check <dir>
+```
+
+It prints the counts below and keeps one line per run in the experiment folder
+(`analysis/report-checks.csv`: the run, its task, profile and arm, and the kinds
+of finding). Which file and which criterion are not kept anywhere.
+
+### Results
+
+All 154 runs that left a commit hold a report. Runs with each finding:
+
+| | E1 | E2 | E3 | All |
+|---|---|---|---|---|
+| Runs with a commit and a report | 42 | 48 | 64 | 154 |
+| **Form** | | | | |
+| Valid by the contract | 0 | 1 | 0 | 1 |
+| `checks` not in the contract's form | 42 | 47 | 64 | 153 |
+| ... as plain sentences | 10 | 12 | 24 | 46 |
+| ... as objects without the contract's `check` | 32 | 35 | 40 | 107 |
+| A field the contract does not have | 2 | 1 | 6 | 9 |
+| An entry of a criterion without a status | 1 | 1 | 1 | 3 |
+| **Against what is there** | | | | |
+| Another task, another brief, or another commit named | 0 | 0 | 0 | 0 |
+| Files of the change left out | 0 | 0 | 1 | 1 |
+| Files named that the change does not touch | 0 | 0 | 0 | 0 |
+| A check called passed that the gate recorded as failed (one report could be asked) | 0 | 0 | 0 | 0 |
+| **What the report itself leaves open** | | | | |
+| A criterion called not verified | 2 | 17 | 17 | 36 |
+| A criterion called not met | 0 | 0 | 0 | 0 |
+| The work called partial | 1 | 2 | 2 | 5 |
+| The agent blocked or failed | 0 | 0 | 0 | 0 |
+| **Form aside** | | | | |
+| Nothing disagrees and nothing is left open | 40 | 30 | 47 | 117 |
+| Something for a person | 2 | 18 | 17 | 37 |
+
+In E3 the arms are alike: with the kit alone 9 of 32 reports leave something
+for a person, with the pack 8 of 32.
+
+**Form.** One report of 154 is what the contract says. Every other lists its
+checks in a form of its own: as plain sentences, or as objects that do not have
+the contract's `check`, which is one of six kinds. The fault is the kit's. The
+implementer's instructions ask for the "`checks` you ran" and give no form,
+while they name the three statuses an entry of `acceptance` may have, and 151
+reports give every entry one of them. So the comparison of claimed checks with
+gate results could be made for one report: its claims agree with the gate.
+
+**Against what is there.** Every report names its task, its brief by the right
+hash and the commit the run left. 153 list exactly the files that commit
+changes. The one that does not is the one run of the 154 with a retry: its
+second report lists fewer files than the whole change touches (nine are left
+out) and has a field of its own about its file list.
+
+**What the reports leave open.** 36 reports call at least one criterion "not
+verified", and none calls one "not met". All 36 changes pass their hidden
+tests, like all 154. In E2 and E3 they are on four of the eight tasks
+(DEMO-202, 203, 204, 207), the same four in both. Five reports call the work
+partial; those changes pass their hidden tests too.
+
+### What this shows, and what it does not
+
+- An agent's account of its own change was right about the commit, the brief
+  and the files in 153 of 154 runs. Checking it needs no model, and found the
+  one.
+- Where a report says "not verified", the change passes its hidden tests every
+  time here. Whether those 36 are changes a person is sent to for nothing, or
+  statements a person is glad to have, is not measured here.
+- No report in these runs claims a passed check that the gate contradicts, but
+  only one report could be asked. This is not evidence that agents report
+  checks truly.
+- No run ended blocked, and no change fails its hidden tests, so these runs do
+  not show what a report looks like when the work went wrong. The changes the
+  reviewer agent did not accept (3 in E2, 5 in E3) were not looked at apart.
+
+### Limits
+
+- The check was written after the runs, with their results known. It was not
+  fitted to them: the contract is as it was in P0, and reports that fail it are
+  counted as failing it.
+- The validator names only the first fault of form it meets in a report. The
+  rows under "Form" are counted over the whole of every report instead.
+- "Not verified" is the agent's word. Whether a criterion is met is what the
+  hidden tests say, not this check.
+- For a run with a retry the last report is taken, against the whole change.
+- The tasks are the twenty small ones of E1 and E2, on one demo project.
+  Reports on larger changes may differ.

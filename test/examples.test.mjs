@@ -1,9 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateContract } from '../core/validate.mjs';
+import { loadSchema, validateContract } from '../core/validate.mjs';
+import { referencedPaths } from '../governance/gate/checks.mjs';
+import { checkReport } from '../orchestration/lib/report-check.mjs';
+import { findReport } from '../orchestration/lib/report-text.mjs';
 import { createSandbox, runNode } from './helpers/sandbox.mjs';
 
 const DEMO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'examples', 'demo-api');
@@ -51,4 +55,61 @@ test('demo-api carries the verify skill template unchanged', () => {
   const skill = ['.claude', 'skills', 'verify', 'SKILL.md'];
   assert.equal(read(DEMO, ...skill), read(DEMO, '..', '..', 'governance', 'templates', 'skills', 'verify', 'SKILL.md'));
   assert.match(read(DEMO, ...skill), /^---\nname: verify\ndescription: .+\nallowed-tools: .+\n---\n/);
+});
+
+// E1 to E3: 153 of 154 agent reports listed their checks in a form of their own,
+// because the instructions named `checks` and gave no form. What the agent is told
+// and what the contract says are held together here.
+
+const CONTRACT = loadSchema('agent-report');
+const CHECK_KINDS = CONTRACT.$defs.automated_check.enum;
+const CHECK_RESULTS = CONTRACT.properties.checks.items.properties.result.enum;
+const CRITERION_STATUS = CONTRACT.properties.acceptance.items.properties.status.enum;
+const REPORT_STATUS = CONTRACT.properties.status.enum;
+const named = (text, word) => text.includes('`' + word + '`');
+
+test('the report the implementer is shown is a valid agent report, with checks the kit can compare', () => {
+  const text = readFileSync(path.join(DEMO, '.claude', 'agents', 'implementer.md'), 'utf8');
+  const { report, candidates } = findReport(text);
+  assert.equal(candidates, 1, 'one example, so that it cannot disagree with another');
+  assert.deepEqual(validateContract('agent-report', report).errors, []);
+
+  // It is a report of the demo's own brief, and passes the kit's check when what it says is so.
+  const briefText = readFileSync(path.join(DEMO, 'briefs', `${report.task_id}.json`), 'utf8');
+  const brief = JSON.parse(briefText);
+  assert.ok(report.acceptance.every((a) => brief.acceptance_criteria.some((c) => c.id === a.id)));
+  const whole = { ...report, brief_sha256: createHash('sha256').update(briefText, 'utf8').digest('hex'), acceptance: brief.acceptance_criteria.map((c) => ({ id: c.id, status: 'met', evidence: 'seen' })) };
+  const checked = checkReport({
+    taskId: report.task_id,
+    report: whole,
+    brief: { text: briefText, brief },
+    head: report.head_sha,
+    changed: report.changed_files,
+    results: report.checks.map((c) => ({ check: c.check, result: 'pass' })),
+  });
+  assert.deepEqual([checked.verdict, checked.issues, checked.notes], ['PASS', [], []]);
+  assert.ok(report.checks.length >= 2);
+
+  // Every word the contract allows is named, outside the example too.
+  const fence = '```';
+  const prose = text.split(fence).filter((_, i) => i % 2 === 0).join('');
+  for (const word of [...CHECK_KINDS, ...CHECK_RESULTS, ...CRITERION_STATUS, ...REPORT_STATUS]) assert.ok(named(prose, word), `implementer.md does not name ${word}`);
+  for (const field of Object.keys(report)) assert.ok(field in CONTRACT.properties);
+  for (const optional of ['risks', 'follow_ups']) assert.ok(named(prose, optional));
+});
+
+test('the agent rules name the form of a check as the contract has it', () => {
+  for (const dir of [DEMO, path.join(DEMO, '..', '..', 'governance', 'templates')]) {
+    const text = readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    const reporting = text.slice(text.indexOf('## Reporting'), text.indexOf('## Project notes'));
+    assert.ok(reporting.length > 0);
+    for (const word of ['check', 'result', 'command', ...CHECK_KINDS, ...CHECK_RESULTS, ...CRITERION_STATUS, ...REPORT_STATUS]) assert.ok(named(reporting, word), `AGENTS.md does not name ${word}`);
+  }
+});
+
+test('the paths the implementer is told about exist in the demo', () => {
+  const text = readFileSync(path.join(DEMO, '.claude', 'agents', 'implementer.md'), 'utf8');
+  const refs = referencedPaths(text).map((r) => r.path);
+  assert.ok(refs.includes('test/unit') && refs.includes('test/integration'));
+  for (const ref of refs) assert.ok(existsSync(path.join(DEMO, ref)), `${ref} does not exist in the demo`);
 });

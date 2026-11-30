@@ -48,6 +48,13 @@ brief, your role, status (`completed`, `partial`, `blocked` or `failed`), the
 commit you stopped at, the files you changed, one entry per acceptance criterion
 (`met`, `not_met` or `not_verified`, with short evidence) and the checks you ran.
 
+- A check is an entry with `check` and `result`, and the `command` you ran.
+  `check` is one of `lint`, `build`, `unit`, `integration`, `ui`, `static`;
+  `result` is `pass`, `fail`, `error` or `not_run`. A sentence is not an entry.
+- Use the fields of the format and no others. What has no field of its own goes
+  into the summary.
+- The files you changed are the whole change against the base branch, not the
+  last commit.
 - Claim a check passed only if you ran it in this session on that commit.
 - Evidence is output you saw (a test summary, a response body), not "it should work".
 - Say what you did not do or could not verify.

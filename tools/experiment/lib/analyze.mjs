@@ -31,6 +31,7 @@ import { readUsage } from '../../../collector/lib/usage.mjs';
 import { loadTask } from './catalogue.mjs';
 import { publicPack } from './pack.mjs';
 import { KIT_ARM, loadPlan, PACK_ARM, PROFILES, runDir, runStates } from './plan.mjs';
+import { REACH_FAULTS } from './reach.mjs';
 
 export const RUN_COLUMNS = [
   'run', 'task', 'type', 'risk_declared', 'risk_effective', 'profile', 'arm', 'repeat', 'pilot',
@@ -39,12 +40,12 @@ export const RUN_COLUMNS = [
   'reviewer_model', 'reviewer_effort', 'reviewer_wall_s', 'reviewer_cost_usd',
   'estimate_h', 'human_h', 'efficiency', 'data_quality', 'ai_h', 'agent_wall_s', 'list_cost_usd',
   'input_tokens', 'output_tokens', 'cache_write_tokens', 'cache_read_tokens', 'five_hour_pct_after', 'seven_day_pct_after',
-  'models', 'plugins', 'subagents', 'subagent_models', 'denials', 'result_events', 'background_subagents', 'memory_files',
+  'models', 'plugins', 'subagents', 'subagent_models', 'denials', 'result_events', 'background_subagents', 'memory_files', 'elsewhere_calls',
 ];
 export const ARM_COLUMNS = [
   'arm', 'profile', 'runs', 'no_change', 'hidden_checked', 'hidden_passed', 'first_gate_passed', 'retries', 'timed_out', 'outside_scope_runs',
   'reviewer_reviewed', 'reviewer_accepted', 'reviewer_act_on', 'reviewer_proven',
-  'agent_wall_s_median', 'list_cost_usd_median', 'list_cost_usd_total', 'runs_naming_a_model', 'runs_with_plugin_agents', 'runs_writing_memory',
+  'agent_wall_s_median', 'list_cost_usd_median', 'list_cost_usd_total', 'runs_naming_a_model', 'runs_with_plugin_agents', 'runs_writing_memory', 'runs_calling_elsewhere',
 ];
 export const CELL_COLUMNS = [
   'task', 'profile', 'kit_runs', 'pack_runs', 'kit_hidden_passed', 'pack_hidden_passed', 'unchecked', 'hidden_differs',
@@ -116,6 +117,7 @@ export function runRows(dir, { now = new Date() } = {}) {
       denials: counted((a) => a.result?.denials),
       result_events: counted((a) => a.result?.events),
       background_subagents: counted((a) => a.result?.background_subagents),
+      elsewhere_calls: counted((a) => a.reach?.elsewhere_calls),
       memory_files: attempts.some((a) => typeof a.memory_files === 'number') ? Math.max(...attempts.map((a) => a.memory_files ?? 0)) : null,
       _committed: Boolean(s.head_sha),
       _plugin_agents: Object.keys(kinds).some((kind) => kind.includes(':')),
@@ -245,6 +247,7 @@ export function armRows(rows, plan) {
         runs_naming_a_model: own.filter((r) => r.subagent_models).length,
         runs_with_plugin_agents: own.filter((r) => r._plugin_agents).length,
         runs_writing_memory: own.filter((r) => r.memory_files > 0).length,
+        runs_calling_elsewhere: own.filter((r) => r.elsewhere_calls > 0).length,
       });
     }
   }
@@ -320,12 +323,15 @@ function armLines(plan, arms, cells, notCounted) {
   const lines = ['## The arms: the kit alone, and with the skill pack', ''];
   const p = plan.pack ? publicPack(plan.pack) : null;
   if (p) lines.push(`Pack: ${p.name} ${p.version}${p.commit ? `, commit ${p.commit.slice(0, 12)}` : ''}, from ${p.source} (${p.license}). It was loaded for the sessions of its arm only and installed nowhere.`, '');
-  if (notCounted.length) lines.push(`Not counted, because the session did not start as its arm says: ${notCounted.map((s) => `${s.run} (${s.reason})`).join(', ')}.`, '');
-  lines.push('| Arm | Profile | Runs | No change left | Hidden tests pass | First gate passed | Retries | Reached the time limit | Outside the scope | Reviewer accepts | Agent time s (median) | List cost USD (median) | List cost USD (total) | Runs naming a model for a sub-agent | Runs with a plug-in\'s agents | Runs with memory files |');
-  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  const ofArm = notCounted.filter((s) => !REACH_FAULTS[s.reason]);
+  const reached = notCounted.filter((s) => REACH_FAULTS[s.reason]);
+  if (ofArm.length) lines.push(`Not counted, because the session did not start as its arm says: ${ofArm.map((s) => `${s.run} (${s.reason})`).join(', ')}.`, '');
+  if (reached.length) lines.push(`Not counted, because the session reached what a run is not to see: ${reached.map((s) => `${s.run} (${s.reason})`).join(', ')}.`, '');
+  lines.push('| Arm | Profile | Runs | No change left | Hidden tests pass | First gate passed | Retries | Reached the time limit | Outside the scope | Reviewer accepts | Agent time s (median) | List cost USD (median) | List cost USD (total) | Runs naming a model for a sub-agent | Runs with a plug-in\'s agents | Runs with memory files | Runs with file calls elsewhere |');
+  lines.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   const of = (part, whole) => (whole ? `${part} of ${whole}` : '');
   for (const a of arms) {
-    lines.push(`| ${a.arm} | ${a.profile} | ${a.runs} | ${a.no_change} | ${of(a.hidden_passed, a.hidden_checked)} | ${a.first_gate_passed} | ${a.retries} | ${a.timed_out} | ${a.outside_scope_runs} | ${of(a.reviewer_accepted, a.reviewer_reviewed)} | ${cell(a.agent_wall_s_median)} | ${cell(a.list_cost_usd_median)} | ${cell(a.list_cost_usd_total)} | ${a.runs_naming_a_model} | ${a.runs_with_plugin_agents} | ${a.runs_writing_memory} |`);
+    lines.push(`| ${a.arm} | ${a.profile} | ${a.runs} | ${a.no_change} | ${of(a.hidden_passed, a.hidden_checked)} | ${a.first_gate_passed} | ${a.retries} | ${a.timed_out} | ${a.outside_scope_runs} | ${of(a.reviewer_accepted, a.reviewer_reviewed)} | ${cell(a.agent_wall_s_median)} | ${cell(a.list_cost_usd_median)} | ${cell(a.list_cost_usd_total)} | ${a.runs_naming_a_model} | ${a.runs_with_plugin_agents} | ${a.runs_writing_memory} | ${a.runs_calling_elsewhere} |`);
   }
   lines.push('', '### Side by side, by task and profile', '');
   lines.push('| Task | Profile | Hidden tests pass, kit | Hidden tests pass, pack | List cost USD (median), kit | pack | Agent time s (median), kit | pack |', '|---|---|---|---|---|---|---|---|');

@@ -34,6 +34,7 @@ import { loadPlan, readLog, runStates, savePlan } from './plan.mjs';
 import { findClaude } from '../../../adapters/claude-code/sterile.mjs';
 import { agentReviewRun, checkRun, committedRuns, pendingAgentReviews, pendingChecks } from './retro.mjs';
 import { beginReview, completeReview, excludeReviewTime, pauseReview, pendingReviews, reviewMaterial } from './review.mjs';
+import { REACH_FAULTS } from './reach.mjs';
 import { executeRun, quotaAllows, writeShims } from './run.mjs';
 
 function defaultClaude() {
@@ -121,7 +122,10 @@ export function createMain(suite) {
       const stuck = [...states.values()].filter((s) => s.stage === 'started');
       if (stuck.length) out(`interrupted before the gate (not counted): ${stuck.map((s) => s.run).join(', ')}`);
       const failed = [...states.values()].filter((s) => s.stage === 'failed');
-      if (failed.length) out(`not runs of their arm (not counted): ${failed.map((s) => `${s.run} ${s.reason}`).join(', ')}`);
+      const ofArm = failed.filter((s) => !REACH_FAULTS[s.reason]);
+      const reached = failed.filter((s) => REACH_FAULTS[s.reason]);
+      if (ofArm.length) out(`not runs of their arm (not counted): ${ofArm.map((s) => `${s.run} ${s.reason}`).join(', ')}`);
+      if (reached.length) out(`reached what a run is not to see (not counted): ${reached.map((s) => `${s.run} ${s.reason}`).join(', ')}`);
       return 0;
     }
 
@@ -152,7 +156,8 @@ export function createMain(suite) {
         out(`${label}: running`);
         const rec = executeRun(dir, next, { baseEnv, claude, pack });
         if (rec.stage === 'failed') {
-          out(`${label}: not a run of its arm: ${ARM_FAULTS[rec.reason] ?? rec.reason}. It is not counted, and no run after it was started.`);
+          if (REACH_FAULTS[rec.reason]) out(`${label}: ${REACH_FAULTS[rec.reason]}. It is not counted, and no run after it was started.`);
+          else out(`${label}: not a run of its arm: ${ARM_FAULTS[rec.reason] ?? rec.reason}. It is not counted, and no run after it was started.`);
           return 1;
         }
         const cost = rec.attempts.reduce((n, a) => n + (a.result?.total_cost_usd ?? 0), 0);

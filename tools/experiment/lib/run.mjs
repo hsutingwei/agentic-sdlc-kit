@@ -9,7 +9,9 @@
 // command stands before every prompt. The prompt itself, the allowed tools, the
 // time limit and the retry are the same. What each session loaded and started is
 // read from its stream, and a run that did not start as its arm says is not a
-// run of that arm: it ends as `failed` and is not counted.
+// run of that arm: it ends as `failed` and is not counted. The same holds, in
+// every experiment, for a run whose stream shows that it reached the kit's own
+// folder or the other runs (reach.mjs).
 //
 // What the agent and the person do is recorded by the kit itself in the run's
 // own metrics folder; this module only drives the steps and appends to the
@@ -33,6 +35,7 @@ import { loadTask, prepareBase } from './catalogue.mjs';
 import { KIT, kitCopyAsdk, makeKitCopy } from './kitcopy.mjs';
 import { configFilesPresent, loadedPlugins, packArgs, packLoaded, packPrompt, publicPack } from './pack.mjs';
 import { logRun, PACK_ARM, PLAN_OF, runDir } from './plan.mjs';
+import { pathWithout, reachFault, reachOf, valueNames } from './reach.mjs';
 
 export const ALLOWED_TOOLS = 'Read,Edit,Write,Glob,Grep,Agent,Bash(node:*),Bash(git:*),Bash(asdk:*)';
 // The person's own Claude Code settings (permissions, plugins) and MCP servers stay out of the
@@ -92,10 +95,18 @@ export function writeShims(dir) {
  * With `tmp`, that folder is made and is the temp folder of everything started
  * with this environment: agents write helper files into the temp folder, and the
  * machine's own is shared by every run.
+ *
+ * No variable names the kit's own folder, where the hidden tests are: the shell
+ * the runner was started from leaves it in PWD, npm in several of its own, and
+ * both may put a folder of the kit on the PATH. Those are left out.
  */
 export function runEnv(baseEnv, { metrics, bin, tmp }) {
   const env = {};
-  for (const [k, v] of Object.entries(baseEnv)) if (!/^(CLAUDE_CODE_|ANTHROPIC_|AGENTIC_)/i.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(baseEnv)) {
+    if (/^(CLAUDE_CODE_|ANTHROPIC_|AGENTIC_)/i.test(k)) continue;
+    if (k.toUpperCase() === 'PATH') env[k] = pathWithout(v, KIT);
+    else if (!valueNames(v, KIT)) env[k] = v;
+  }
   env.AGENTIC_METRICS_HOME = metrics;
   if (tmp) {
     mkdirSync(tmp, { recursive: true });
@@ -201,6 +212,7 @@ function runAgent(ctx, { attempt, prompt: said }) {
     wall_ms: Date.now() - t0,
     result: summarizeStream(stream),
     ...streamFacts(stream),
+    reach: reachOf(stream, { kit: KIT, dir, run, pack: pack?.dir ?? null }),
     quota: Object.fromEntries((windows ?? []).map((w) => [w.name, w.used_pct])),
   };
 }
@@ -285,8 +297,9 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
   const ctx = { claude, env, wt, dir, run, profileArgs: claudeArgs(resolveRole(chosen, 'planner', task.brief.risk)), pack: arm === PACK_ARM ? pack : null };
 
   const attempts = [];
+  // A session that did not start as its arm says, or that reached what a run is not to see.
   const notOfItsArm = () => {
-    const fault = armFault(arm, pack, attempts.at(-1));
+    const fault = armFault(arm, pack, attempts.at(-1)) ?? reachFault(attempts.at(-1).reach);
     return fault ? log({ stage: 'failed', reason: fault, attempts, quota: attempts.at(-1).quota }) : null;
   };
   attempts.push(runAgent(ctx, { attempt: 1, prompt: `Use the implementer sub-agent to implement briefs/${task.id}.json. Wait until it has finished, then reply with its agent report.` }));

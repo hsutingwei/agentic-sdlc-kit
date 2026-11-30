@@ -21,11 +21,17 @@
 // FAKE_CLAUDE_MEMORY=1 writes a file into the session's memory folder.
 // FAKE_CLAUDE_BACKGROUND=1 ends the stream with two result events, as a session
 // does that went on after a sub-agent it had started in the background.
+// FAKE_CLAUDE_REACH makes the session look where a run is not to look:
+//   kit      it reads a file in the kit's own folder
+//   runs     it searches the experiment's folder, where the other runs are
+//   result   a search of the home folder returns a hidden test of the kit
+//   around   it searches a folder that is neither: counted, and nothing more
 
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { applyOverlay, loadTask } from '../../tools/experiment/lib/catalogue.mjs';
 
 const args = process.argv.slice(2);
@@ -85,6 +91,18 @@ const out = [
   { type: 'assistant', message: { role: 'assistant', content: [{ type: 'text', text: 'Starting the sub-agent.' }, call] }, parent_tool_use_id: null },
   { type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.42, resetsAt: 1795000000 }, seven_day: { utilization: 0.1, resetsAt: 1795500000 } } } },
 ];
+const kitFolder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const experiment = cwd.slice(0, cwd.lastIndexOf(`${path.sep}runs${path.sep}`));
+const looks = {
+  kit: { name: 'Read', input: { file_path: path.join(kitFolder, 'governance', 'verify', 'verify.mjs') } },
+  runs: { name: 'Grep', input: { pattern: 'expect', path: experiment, glob: '*.mjs' } },
+  result: { name: 'Glob', input: { pattern: '**/*.test.mjs', path: path.dirname(experiment) }, result: `${path.join(kitFolder, 'tools', 'experiment', 'suites', 'e2', 'tasks', 'DEMO-201', 'hidden', 'x.test.mjs')}\n` },
+  around: { name: 'Grep', input: { pattern: 'expect', path: path.dirname(experiment) } },
+}[process.env.FAKE_CLAUDE_REACH];
+if (looks) {
+  out.push({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_look', name: looks.name, input: looks.input }] }, parent_tool_use_id: call.id });
+  out.push({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_look', content: looks.result ?? 'No files found' }] }, parent_tool_use_id: call.id });
+}
 const background = process.env.FAKE_CLAUDE_BACKGROUND === '1';
 const result = (part) => ({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.01, modelUsage: { [model]: {} }, subagent_stats: { spawned: 1, started_in_background: background ? 1 : 0 }, ...part });
 const denied = (n, command) => ({ tool_name: 'Bash', tool_use_id: `toolu_${n}`, tool_input: { command } });

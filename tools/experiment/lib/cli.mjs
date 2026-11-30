@@ -35,7 +35,7 @@ import { findClaude } from '../../../adapters/claude-code/sterile.mjs';
 import { agentReviewRun, checkRun, committedRuns, pendingAgentReviews, pendingChecks } from './retro.mjs';
 import { beginReview, completeReview, excludeReviewTime, pauseReview, pendingReviews, reviewMaterial } from './review.mjs';
 import { REACH_FAULTS } from './reach.mjs';
-import { executeRun, quotaAllows, writeShims } from './run.mjs';
+import { executeRun, quotaAllows } from './run.mjs';
 
 function defaultClaude() {
   const local = path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? 'claude.exe' : 'claude');
@@ -91,7 +91,6 @@ export function createMain(suite) {
       const { plan, note } = suite.plan(seed, values, { env: baseEnv });
       if (values.pack !== undefined && !plan.pack) throw new Error(`${script} has no arm with a skill pack`);
       savePlan(dir, { suite: suite.name, ...plan });
-      writeShims(dir);
       out(`planned ${plan.runs.length} runs in ${dir} (seed ${seed})${note ? `; ${note}` : ''}`);
       return 0;
     }

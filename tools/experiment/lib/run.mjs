@@ -75,15 +75,15 @@ export const E1_MERGE_POLICY = {
 
 /**
  * `asdk` on the agent's PATH, for the verify skill: a shell script and a .cmd for
- * Windows. They start the experiment's own copy of the kit (kitcopy.mjs), which is
- * made again here: the kit's own folder also holds the hidden tests, and a run is
- * not to learn where it is.
+ * Windows, in the run's folder. They start the run's own copy of the kit
+ * (kitcopy.mjs), which is made again here: the kit's own folder also holds the
+ * hidden tests, and a run is not to learn where it is.
  */
-export function writeShims(dir) {
-  const bin = path.join(dir, 'bin');
+export function writeShims(folder) {
+  const bin = path.join(folder, 'bin');
   mkdirSync(bin, { recursive: true });
   const node = process.execPath;
-  const ASDK = makeKitCopy(dir).asdk;
+  const ASDK = makeKitCopy(folder).asdk;
   writeFileSync(path.join(bin, 'asdk'), `#!/bin/sh\nexec "${node.split(path.sep).join('/')}" "${ASDK.split(path.sep).join('/')}" "$@"\n`, { mode: 0o755 });
   writeFileSync(path.join(bin, 'asdk.cmd'), `@"${node}" "${ASDK}" %*\r\n`);
   return bin;
@@ -255,7 +255,7 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
   const folder = runDir(dir, run);
   const metrics = path.join(folder, 'metrics');
   mkdirSync(folder, { recursive: true });
-  const env = runEnv(baseEnv, { metrics, bin: writeShims(dir), tmp: runTemp(folder) });
+  const env = runEnv(baseEnv, { metrics, bin: writeShims(folder), tmp: runTemp(folder) });
   const log = (record) => {
     const full = { run, ...record };
     logRun(dir, full, now());
@@ -265,7 +265,7 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
 
   // A fresh demo, with worktrees inside the run folder rather than ~/wt.
   const repo = path.join(folder, 'demo-api');
-  setupDemo(env, { target: repo, asdk: kitCopyAsdk(dir) });
+  setupDemo(env, { target: repo, asdk: kitCopyAsdk(folder) });
   const config = loadConfig(env);
   config.worktrees = { root: path.join(folder, 'wt') };
   saveConfig(env, config);

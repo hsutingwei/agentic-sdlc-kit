@@ -57,13 +57,14 @@ test('paths are compared whatever the slashes; a longer name that starts the sam
   assert.equal(pathWithout([at('usr', 'bin'), path.join(kit, 'node_modules', '.bin'), '', at('opt', 'tools')].join(path.delimiter), kit), [at('usr', 'bin'), '', at('opt', 'tools')].join(path.delimiter));
 });
 
-test("a session that stays in its own run's folder, the kit's copy, the command and the pack reaches nothing", () => {
+test("a session that stays in its own run's folder and the pack reaches nothing", () => {
   const quiet = reach(
     call('Read', { file_path: own('wt', 'demo-api', 'DEMO-201', 'src', 'todos.mjs') }),
     result('export const x = 1;'),
-    call('Read', { file_path: path.join(dir, 'bin', 'asdk') }),
-    call('Grep', { pattern: 'scenario', path: path.join(dir, 'kit'), glob: '**/verify*.mjs' }),
-    result(`${path.join(dir, 'kit', 'governance', 'verify', 'verify.mjs')}:12: scenario`),
+    call('Read', { file_path: own('bin', 'asdk') }),
+    call('Grep', { pattern: 'scenario', path: own('kit'), glob: '**/verify*.mjs' }),
+    result(`${own('kit', 'governance', 'verify', 'verify.mjs')}:12: scenario`),
+    call('Grep', { pattern: 'scenario', path: own(), glob: '**/verify*.mjs' }),
     call('Read', { file_path: path.join(pack, 'skills', 'start', 'SKILL.md') }),
     call('Bash', { command: `cd "${own('wt', 'demo-api', 'DEMO-201')}" && node --test` }),
     call('Glob', { pattern: 'src/**/*.mjs' }),
@@ -97,6 +98,7 @@ test("a tool call that names the experiment's folder outside the run's own", () 
     call('Read', { file_path: path.join(dir, 'runs', 'r030', 'agent-1.jsonl') }),
     call('Read', { file_path: path.join(dir, 'runs.jsonl') }),
     call('Read', { file_path: path.join(dir, 'plan.json') }),
+    call('Read', { file_path: path.join(dir, 'bin', 'asdk') }),
     call('Bash', { command: `git -C "${path.join(dir, 'runs', 'r02', 'demo-api')}" log` }),
   ];
   for (const c of cases) {

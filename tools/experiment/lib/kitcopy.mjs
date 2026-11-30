@@ -7,14 +7,18 @@
 // hidden tests and reference solution (tools/experiment). No run saw them, and
 // nothing kept a run from it.
 //
-// So the runs get a copy in the experiment's folder that holds only what `asdk`
-// needs: the kit's own parts, without their tests and without `tools`, `test`,
-// `docs` and `examples`. The command and the hooks name the copy. An agent may
-// still read how the kit works; that is the same for every run.
+// So every run gets a copy in its own folder that holds only what `asdk` needs:
+// the kit's own parts, without their tests and without `tools`, `test`, `docs`
+// and `examples`. The command and the hooks name the copy. An agent may still
+// read how the kit works; that is the same for every run.
+//
+// The copy lies in the run's folder and not beside the runs: then every path a
+// run is given is in its own folder, and an agent that looks around where its
+// kit is does not look at the other runs.
 //
 // The copy is made again whenever it is asked for: every file is written over,
-// and what does not belong is taken away, so a run starts with the kit as it is
-// and not with what an earlier run may have left in the copy.
+// and what does not belong is taken away, so what runs on a change afterwards
+// has the kit as it is and not what the agent may have left in the copy.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -27,9 +31,9 @@ export const KIT_PARTS = ['bin', 'core', 'collector', 'governance', 'adapters', 
 const LEFT_OUT = new Set(['test', 'node_modules']);
 const STAMP = 'copy.json';
 
-export const kitCopyDir = (dir) => path.join(dir, 'kit');
-/** The `asdk` of an experiment's copy of the kit. */
-export const kitCopyAsdk = (dir) => path.join(kitCopyDir(dir), 'bin', 'asdk.mjs');
+export const kitCopyDir = (folder) => path.join(folder, 'kit');
+/** The `asdk` of a run's copy of the kit; `folder` is the run's folder. */
+export const kitCopyAsdk = (folder) => path.join(kitCopyDir(folder), 'bin', 'asdk.mjs');
 
 function filesOf(root, rel = '', leftOut = LEFT_OUT) {
   const here = path.join(root, rel);
@@ -46,7 +50,7 @@ function filesOf(root, rel = '', leftOut = LEFT_OUT) {
 }
 
 /**
- * Makes, or makes again, the copy of the kit in an experiment's folder.
+ * Makes, or makes again, the copy of the kit in a run's folder.
  * @returns {{ dir: string, asdk: string, files: number }}
  */
 export function makeKitCopy(dir, { kit = KIT } = {}) {
@@ -66,6 +70,6 @@ export function makeKitCopy(dir, { kit = KIT } = {}) {
   }
   const keep = new Set([...wanted, STAMP]);
   for (const rel of filesOf(target, '', new Set())) if (!keep.has(rel)) rmSync(path.join(target, ...rel.split('/')), { force: true });
-  writeFileSync(path.join(target, STAMP), `${JSON.stringify({ what: 'a copy of the kit for the runs of this experiment, without its tests and without the experiment', files: wanted.length }, null, 2)}\n`);
+  writeFileSync(path.join(target, STAMP), `${JSON.stringify({ what: 'a copy of the kit for this run, without its tests and without the experiment', files: wanted.length }, null, 2)}\n`);
   return { dir: target, asdk: kitCopyAsdk(dir), files: wanted.length };
 }

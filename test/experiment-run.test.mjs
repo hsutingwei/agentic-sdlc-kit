@@ -53,15 +53,17 @@ test('a low-risk run merges after the gate; the kit records it in the run folder
   const repo = path.join(dir, 'runs', 'r01', 'demo-api');
   assert.match(readFileSync(path.join(repo, '.claude', 'agents', 'implementer.md'), 'utf8'), /model: sonnet\neffort: high/);
   assert.match(git({ env }, repo, 'log', '--format=%s', 'dev'), /chore: E1 setup \(pro profile, merge policy\)/);
-  assert.ok(existsSync(path.join(dir, 'bin', 'asdk.cmd')) && existsSync(path.join(dir, 'bin', 'asdk')));
+  const folder = path.join(dir, 'runs', 'r01');
+  assert.ok(existsSync(path.join(folder, 'bin', 'asdk.cmd')) && existsSync(path.join(folder, 'bin', 'asdk')));
+  assert.deepEqual([existsSync(path.join(dir, 'bin')), existsSync(path.join(dir, 'kit'))], [false, false], 'nothing of a run lies beside the runs');
 
-  // What names the kit to the agent names the experiment's copy, not the kit's own folder,
+  // What names the kit to the agent names the run's own copy, not the kit's own folder,
   // where the hidden tests are: the command on its PATH and the hooks of the demo project.
   const slashed = (p) => p.split(path.sep).join('/');
-  const named = [path.join(dir, 'bin', 'asdk'), path.join(dir, 'bin', 'asdk.cmd'), path.join(repo, '.claude', 'settings.local.json')]; // the worktrees get a copy of this file
+  const named = [path.join(folder, 'bin', 'asdk'), path.join(folder, 'bin', 'asdk.cmd'), path.join(repo, '.claude', 'settings.local.json')]; // the worktrees get a copy of this file
   for (const file of named) {
     const text = slashed(readFileSync(file, 'utf8').split('\\').join('/'));
-    assert.ok(text.includes(slashed(path.join(dir, 'kit', 'bin', 'asdk.mjs'))), `${file} names the copy`);
+    assert.ok(text.includes(slashed(path.join(folder, 'kit', 'bin', 'asdk.mjs'))), `${file} names the copy`);
     assert.equal(text.includes(slashed(KIT)), false, `${file} does not name the kit's own folder`);
   }
 });

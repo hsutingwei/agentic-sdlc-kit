@@ -10,8 +10,7 @@
 //
 //   reached_kit                 a tool call names a path in the kit's own folder
 //   reached_experiment_folder   a tool call names the experiment's folder, or a path
-//                               in it, other than the run's own folder, the copy of
-//                               the kit and the command
+//                               in it, other than the run's own folder
 //   saw_experiment_files        a tool result names the experiment's folder of the kit
 //
 // A run with one of them is not counted: it ends as `failed`, like a run that did
@@ -83,16 +82,16 @@ function strings(value, out = []) {
 
 /**
  * What a session's stream shows of the three things, and how many of its file-tool
- * calls pointed somewhere else than the run's own folder, the experiment's copy of
- * the kit and its command, and the pack: those are counted and nothing more.
+ * calls pointed somewhere else than the run's own folder and the pack: those are
+ * counted and nothing more.
  * @param {string} stream
  * @param {{ kit: string, dir: string, run: string, pack?: string | null }} where
  */
 export function reachOf(stream, { kit, dir, run, pack = null }) {
   const kitWays = waysToName(kit);
   const dirWays = waysToName(dir);
-  const own = [`/runs/${foldText(run)}`, '/kit', '/bin'];
-  const allowed = [path.join(dir, 'runs', run), path.join(dir, 'kit'), path.join(dir, 'bin'), ...(pack ? [pack] : [])].map((p) => waysToName(p)[0]);
+  const own = `/runs/${foldText(run)}`;
+  const allowed = [path.join(dir, 'runs', run), ...(pack ? [pack] : [])].map((p) => waysToName(p)[0]);
   // The experiment's folder is taken out of the text first: it may lie inside the kit's own
   // folder, and what is in it is then not "the kit's own folder".
   const split = (text) => {
@@ -109,8 +108,8 @@ export function reachOf(stream, { kit, dir, run, pack = null }) {
     }
     return { rest: rest + folded.slice(from), tails };
   };
-  // What follows the experiment's folder in a path: the run's own folder, the copy of the kit or the command, or not.
-  const outsideOwn = (tail) => !own.some((o) => tail.startsWith(o) && !isNameChar(tail[o.length]));
+  // What follows the experiment's folder in a path: the run's own folder, or not.
+  const outsideOwn = (tail) => !(tail.startsWith(own) && !isNameChar(tail[own.length]));
   const found = { kit_calls: 0, experiment_calls: 0, results_naming_experiment: 0, elsewhere_calls: 0 };
   const seen = new Set();
   for (const line of stream.split('\n')) {

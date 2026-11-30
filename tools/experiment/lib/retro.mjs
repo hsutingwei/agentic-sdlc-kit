@@ -33,7 +33,7 @@ export function runContext(dir, state, baseEnv = process.env) {
     folder,
     repo: path.join(folder, 'demo-api'),
     // A temp folder apart from the agent's: the reviewer must not find what the agent left there.
-    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(dir), tmp: afterTemp(folder) }),
+    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(folder), tmp: afterTemp(folder) }),
   };
 }
 

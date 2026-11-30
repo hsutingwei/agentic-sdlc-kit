@@ -42,7 +42,7 @@ function context(dir, state, baseEnv) {
   return {
     task: loadTask(state.task),
     repo: path.join(folder, 'demo-api'),
-    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(dir), tmp: afterTemp(folder) }),
+    env: runEnv(baseEnv, { metrics: path.join(folder, 'metrics'), bin: writeShims(folder), tmp: afterTemp(folder) }),
   };
 }
 

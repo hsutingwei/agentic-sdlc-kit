@@ -1,5 +1,5 @@
-// The copy of the kit that the runs of an experiment get: what `asdk` needs, and
-// nothing of the experiment itself.
+// The copy of the kit that every run of an experiment gets, in its own folder:
+// what `asdk` needs, and nothing of the experiment itself.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

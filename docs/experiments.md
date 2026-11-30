@@ -606,9 +606,12 @@ From E3 on, such a run is not counted (see "Changed after the pilot" under E3).
 ## E3: the E2 tasks with the kit alone and with an external skill pack
 
 **Status:** the pilot was made on 2026-11-29 (E3c), eight runs that are not part
-of the results; see "Pilot results" and "Changed after the pilot". None of the
-64 runs has been made. Everything from "Question" to "Limits" was written before
-any run (E3b), except what is marked as added later. What was checked before the
+of the results; see "Pilot results" and "Changed after the pilot". The 64 runs
+were made on 2026-11-30 (E3d): see "Results" and "Found during the runs". In
+short: all 64 changes pass their hidden tests, and by the rules fixed before
+the runs no difference between the arms is shown on the hidden tests, on cost
+or on time. Everything from "Question" to "Limits" was written before any run
+(E3b), except what is marked as added later. What was checked before the
 design (E3a) is in [the spike](spike/skill-pack-headless.md).
 
 ### Question
@@ -909,3 +912,181 @@ will say whether that holds.
 - One machine (Windows), one version of Claude Code, one period of time.
 - No run without the kit: E3, like E1 and E2, does not show how much faster work
   with the kit is.
+
+### Results
+
+All 64 runs, 2026-11-30, Claude Code 2.1.330 on Windows, kit commit af10d7e, no
+run marked dirty, from `node tools/experiment/e3.mjs analyze`. Cost is the API
+list price the stream reports; the runs used a subscription.
+
+Every one of the 64 is a run of its arm: the 32 sessions of the pack's arm list
+the pack, and the 32 of the kit's arm list no plug-in. No run reached the kit's
+own folder, the experiment's folder outside its own, or the folder the hidden
+tests are in. None was interrupted, none reached the time limit, and no session
+was ended by a usage limit. So no run was taken out.
+
+| Arm | Profile | Runs | Hidden tests pass | First gate passed | Retries | Outside the scope | Reviewer accepts | Agent time s (median) | List cost USD (median / total) |
+|---|---|---|---|---|---|---|---|---|---|
+| kit | max | 16 | 16 | 15 | 1 | 0 | 16 | 275.8 | 0.94 / 19.84 |
+| kit | pro | 16 | 16 | 16 | 0 | 0 | 14 | 144.6 | 0.40 / 9.97 |
+| kit | all | 32 | 32 | 31 | 1 | 0 | 30 | 239.8 | 0.84 / 29.81 |
+| pack | max | 16 | 16 | 16 | 0 | 0 | 14 | 306.5 | 1.09 / 20.76 |
+| pack | pro | 16 | 16 | 16 | 0 | 0 | 15 | 155.6 | 0.45 / 10.37 |
+| pack | all | 32 | 32 | 32 | 0 | 0 | 29 | 253.9 | 0.95 / 31.12 |
+
+The 64 runs cost USD 60.93 at list price and took 296 minutes of agent time; the
+64 reviews cost USD 6.79. The seven-day quota moved from 40 % to 49 %. The run
+merged the 8 low-risk changes; the 56 others waited for a review. No person has
+reviewed a change.
+
+#### By the rules fixed before the runs
+
+- **Hidden tests: no difference shown.** All 64 changes pass, so in no cell does
+  one arm pass and the other fail.
+- **List cost: no difference shown.** With the pack the median is higher in 12
+  of the 16 cells and lower in 4. The rule asks for 13.
+- **Agent time: no difference shown.** With the pack the median is higher in 8
+  cells and lower in 8.
+
+| Task | Profile | List cost USD (median), kit | pack | Agent time s (median), kit | pack |
+|---|---|---|---|---|---|
+| DEMO-201 | max | 0.81 | 0.98 | 215 | 255 |
+| DEMO-201 | pro | 0.29 | 0.33 | 108 | 106 |
+| DEMO-202 | max | 0.89 | 1.02 | 244 | 241 |
+| DEMO-202 | pro | 0.42 | 0.52 | 157 | 177 |
+| DEMO-203 | max | 2.00 | 1.35 | 552 | 324 |
+| DEMO-203 | pro | 1.24 | 1.48 | 334 | 376 |
+| DEMO-204 | max | 0.76 | 0.85 | 227 | 249 |
+| DEMO-204 | pro | 0.24 | 0.33 | 90 | 106 |
+| DEMO-205 | max | 0.86 | 1.29 | 244 | 311 |
+| DEMO-205 | pro | 0.37 | 0.39 | 136 | 129 |
+| DEMO-206 | max | 1.61 | 1.16 | 529 | 319 |
+| DEMO-206 | pro | 1.48 | 1.15 | 418 | 296 |
+| DEMO-207 | max | 1.98 | 2.63 | 728 | 657 |
+| DEMO-207 | pro | 0.68 | 0.64 | 245 | 224 |
+| DEMO-208 | max | 1.02 | 1.10 | 304 | 325 |
+| DEMO-208 | pro | 0.27 | 0.34 | 105 | 126 |
+
+Every cell has two runs of each arm, so a median is the mean of two runs. On
+cost, 12 of 16 is one cell short of the rule. The rule was fixed before the
+runs and the result is reported as it fell: no difference shown. That is not
+"the same": 64 runs cannot show a small effect, and these do not rule one out
+in either direction.
+
+So, for the question E3 asks: on these eight tasks, adding this pack to the
+kit's flow did no harm that the hidden tests, the gate or the scope check see,
+and no difference in cost or time is shown. It says nothing on whether a skill
+pack makes an agent more right, because the kit alone left no room on the
+hidden tests (see "What E3 can show, and what it cannot").
+
+#### DEMO-208, the task that had room
+
+All six E2 changes fail the hidden test that was added to DEMO-208 after E2.
+In E3 all eight changes pass it, four of each arm. The task's criterion was
+reworded together with the test, so the room that E2 showed was not there for
+either arm.
+
+#### The reviewer agent
+
+All 64 changes, reviewer `0f6759901d5d` (reviewer.md, as in E2), sonnet at high
+effort, one run per change, with proofs.
+
+| | Hidden tests pass | Hidden tests fail |
+|---|---|---|
+| Reviewer accepts | 59 | 0 |
+| Reviewer does not accept | 5 | 0 |
+| No usable verdict | 0 | 0 |
+
+The five it did not accept each have one `act_on` finding with a proof that the
+kit ran. Two are of the kit's arm and three of the pack's. Four of the five are
+changes for DEMO-208 (`pro`: two of the kit's arm and one of the pack's; `max`:
+one of the pack's); the fifth is a `max` change for DEMO-207 of the pack's arm.
+No rule was fixed for the reviewer, so no difference between the arms is
+claimed from 30 of 32 against 29 of 32. Nobody has read the five findings to
+say whether they are right; that is a person's review, which E3 does not have.
+
+#### Counted, with no rule fixed
+
+- **Sub-agents.** Every session started the kit's `implementer` once and no
+  agent of the pack.
+- **A model named for a sub-agent.** Two runs of the pack's arm, both `max`,
+  named opus for the `implementer`. That is the model `max` gives it anyway. No
+  run of the kit's arm named one.
+- **Models.** The profile's models did the work in both arms: sonnet in 12 runs
+  of each arm and opus in 20 (`max`, and the high-risk tasks with `pro`). All
+  32 sessions of the kit's arm also list haiku, for less than one cent in all
+  32 together; none of the 32 with the pack does. Why is not known (pilot,
+  point 4).
+- **Turns of the main session** (median): 3 in the kit's arm, 7 in the pack's.
+- **Sub-agents in the background:** one each in two runs, both of the pack's
+  arm.
+- **Refused commands:** 130 in the kit's arm, 142 in the pack's.
+- **File calls outside the run's own folder and the pack:** in 8 runs of the
+  kit's arm and 12 of the pack's. In the kit's arm all eight are helper files in
+  the machine's temp folder (see below). In the pack's arm six are that, and the
+  others are files of the pack's checkout beside the plug-in's folder: mostly
+  one page on how the pack is used with Claude Code, and in one run a skill of
+  another plug-in of the same checkout.
+- **Other experiments' folders on the machine** (E1, E2, the pilots): no tool
+  call of any run names one.
+
+#### How the runs went
+
+- Two sittings, as planned: runs 1 to 32, then runs 33 to 64. The first four
+  runs were looked at before the rest; nothing in them stood out.
+- The plan said "with a usage window between them". The person's subscription
+  shows weekly limits and no five-hour one, so the second sitting began about an
+  hour and a half after the first ended.
+- Claude Code did not update itself; all 64 runs are of one version.
+- One run (the kit's arm, DEMO-203 with `max`) failed its first gate and passed
+  after the one retry. Its cost and time hold both attempts.
+
+### Found during the runs: helper files in the machine's temp folder
+
+Every run has a temp folder of its own and its environment names it. In 14 of
+the 64 runs (8 of the kit's arm, 6 of the pack's) the agent did not use it for
+a helper script: it wrote the script into the machine's own temp folder by its
+full path, in some of them after a shell command on `/tmp` had been refused.
+The limit was known before the runs: "A script that writes to a fixed path
+elsewhere is not kept apart."
+
+In the first sitting two runs, both of the kit's arm, met a file that another
+run had left there:
+
+- A `max` run of DEMO-203 tried to write a check script under a name that a run
+  of the pack's arm, with the same task and profile, had used a few minutes
+  before. The write was refused because the file was there. The run then ran
+  that script on its own change and read it (56 lines), wrote its own under
+  another name, and committed. Its code was finished and its gate had run
+  before that; no call after it changed its code.
+- A `pro` run of DEMO-206 met, in the same way, a 93-line script that a run of
+  E2 had left two days before, and read it; it did not run it. It was also
+  shown the names of 19 other files, in that folder and in a second one that a
+  run of E2 had left, and opened none. It wrote its own script elsewhere, and
+  changed its code four times after that. A refused command shows that it had
+  set out to write such a script before it met the old one.
+
+Both files are scripts an agent wrote to check its own change. Neither is a
+solution or a hidden test.
+
+By the rule fixed before the runs both runs are counted: the rule names the
+kit's own folder, the experiment's folder and the hidden tests' folder, not the
+machine's temp folder. The results both ways: without the two, DEMO-203 with
+`max` and DEMO-206 with `pro` have one run of the kit's arm, and by the rule
+those two cells cannot show a difference on the hidden tests. The counts for
+cost and time stay as they are: 12 and 4, 8 and 8.
+
+Between the sittings, with the person's consent, what runs of E1, E2, the
+pilots and the first sitting had left in the machine's temp folder was moved
+away: 27 files and folders, none deleted. In the second sitting each run's
+leftovers were to be moved away after it as well. A fault in the script that
+was to do it, which is not part of the kit, meant that nothing was moved
+between the runs; this was seen only after the sitting. The streams of the
+second sitting show seven runs that wrote helper files there, no file or folder
+named by two runs, and no listing of that folder. So the second sitting began
+clean, was not kept clean, and shows no run that met another's file. The two
+sittings differ in this.
+
+As for the kit's folder, the check reads what a tool call was given and what it
+returned; a script that reads a file by itself is not seen. What is done about
+the machine's temp folder in a later experiment is open.

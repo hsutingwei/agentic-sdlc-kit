@@ -5,6 +5,21 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Experiment E3, results (E3d)
+
+- The 64 runs were made: the eight E2 tasks with `max` and `pro`, with the kit
+  alone and with the skill pack, twice each. Every run is a run of its arm and
+  none was taken out. All 64 changes pass their hidden tests. By the rules fixed
+  before the runs no difference between the arms is shown: not on the hidden
+  tests, not on cost (with the pack higher in 12 of 16 cells, 13 needed), not on
+  time (8 and 8). The reviewer agent accepted 59 of the 64
+  ([experiments.md](docs/experiments.md)).
+- Found during the runs: in 14 of the 64 the agent wrote helper files into the
+  machine's own temp folder and not the run's, and two runs met a file another
+  run had left there. Both are counted by the rule fixed before the runs; the
+  results are given with and without them and do not change. What is done about
+  it in a later experiment is open.
+
 ### Experiment E3: the pilot (E3c)
 
 - The pilot of E3 was made: eight runs with the skill pack and `pro`, not part

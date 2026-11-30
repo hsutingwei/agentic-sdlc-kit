@@ -19,7 +19,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { git } from '../../../core/git.mjs';
 import { applyToAgents } from '../../../adapters/claude-code/agents.mjs';
 import { windowsFromStreamJson } from '../../../adapters/claude-code/rate-limit.mjs';
@@ -31,11 +30,10 @@ import { loadProfiles, resolveRole } from '../../../governance/profiles/profiles
 import { claudeArgs } from '../../../governance/profiles/profiles.mjs';
 import { setupDemo } from '../../lib/demo.mjs';
 import { loadTask, prepareBase } from './catalogue.mjs';
+import { KIT, kitCopyAsdk, makeKitCopy } from './kitcopy.mjs';
 import { configFilesPresent, loadedPlugins, packArgs, packLoaded, packPrompt, publicPack } from './pack.mjs';
 import { logRun, PACK_ARM, PLAN_OF, runDir } from './plan.mjs';
 
-const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const ASDK = path.join(KIT, 'bin', 'asdk.mjs');
 export const ALLOWED_TOOLS = 'Read,Edit,Write,Glob,Grep,Agent,Bash(node:*),Bash(git:*),Bash(asdk:*)';
 // The person's own Claude Code settings (permissions, plugins) and MCP servers stay out of the
 // runs; the demo's project and local settings, agents, skills and hooks still load.
@@ -72,11 +70,17 @@ export const E1_MERGE_POLICY = {
   critical: { gate: 'G2', reviews: { human: 1 } },
 };
 
-/** `asdk` on the agent's PATH, for the verify skill: a shell script and a .cmd for Windows. */
+/**
+ * `asdk` on the agent's PATH, for the verify skill: a shell script and a .cmd for
+ * Windows. They start the experiment's own copy of the kit (kitcopy.mjs), which is
+ * made again here: the kit's own folder also holds the hidden tests, and a run is
+ * not to learn where it is.
+ */
 export function writeShims(dir) {
   const bin = path.join(dir, 'bin');
   mkdirSync(bin, { recursive: true });
   const node = process.execPath;
+  const ASDK = makeKitCopy(dir).asdk;
   writeFileSync(path.join(bin, 'asdk'), `#!/bin/sh\nexec "${node.split(path.sep).join('/')}" "${ASDK.split(path.sep).join('/')}" "$@"\n`, { mode: 0o755 });
   writeFileSync(path.join(bin, 'asdk.cmd'), `@"${node}" "${ASDK}" %*\r\n`);
   return bin;
@@ -249,7 +253,7 @@ export function executeRun(dir, planned, { baseEnv = process.env, claude, now = 
 
   // A fresh demo, with worktrees inside the run folder rather than ~/wt.
   const repo = path.join(folder, 'demo-api');
-  setupDemo(env, { target: repo });
+  setupDemo(env, { target: repo, asdk: kitCopyAsdk(dir) });
   const config = loadConfig(env);
   config.worktrees = { root: path.join(folder, 'wt') };
   saveConfig(env, config);

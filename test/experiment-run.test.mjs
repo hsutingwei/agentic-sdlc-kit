@@ -9,6 +9,7 @@ import { makePack } from './helpers/pack.mjs';
 import { createSandbox, git } from './helpers/sandbox.mjs';
 import { readEvents } from '../collector/lib/store.mjs';
 import { loadTasks } from '../collector/lib/tasks.mjs';
+import { KIT } from '../tools/experiment/lib/kitcopy.mjs';
 import { loadPack } from '../tools/experiment/lib/pack.mjs';
 import { runStates } from '../tools/experiment/lib/plan.mjs';
 import { checkRun, runContext } from '../tools/experiment/lib/retro.mjs';
@@ -53,6 +54,16 @@ test('a low-risk run merges after the gate; the kit records it in the run folder
   assert.match(readFileSync(path.join(repo, '.claude', 'agents', 'implementer.md'), 'utf8'), /model: sonnet\neffort: high/);
   assert.match(git({ env }, repo, 'log', '--format=%s', 'dev'), /chore: E1 setup \(pro profile, merge policy\)/);
   assert.ok(existsSync(path.join(dir, 'bin', 'asdk.cmd')) && existsSync(path.join(dir, 'bin', 'asdk')));
+
+  // What names the kit to the agent names the experiment's copy, not the kit's own folder,
+  // where the hidden tests are: the command on its PATH and the hooks of the demo project.
+  const slashed = (p) => p.split(path.sep).join('/');
+  const named = [path.join(dir, 'bin', 'asdk'), path.join(dir, 'bin', 'asdk.cmd'), path.join(repo, '.claude', 'settings.local.json')]; // the worktrees get a copy of this file
+  for (const file of named) {
+    const text = slashed(readFileSync(file, 'utf8').split('\\').join('/'));
+    assert.ok(text.includes(slashed(path.join(dir, 'kit', 'bin', 'asdk.mjs'))), `${file} names the copy`);
+    assert.equal(text.includes(slashed(KIT)), false, `${file} does not name the kit's own folder`);
+  }
 });
 
 test('a medium-risk run waits for the human review; a failed gate gets one retry', (t) => {

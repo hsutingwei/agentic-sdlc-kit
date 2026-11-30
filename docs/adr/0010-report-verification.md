@@ -90,9 +90,16 @@ anything is decided on it.
   aside, one report disagrees with its commit (it leaves out files), no report
   names a wrong commit, brief or task, and 37 say themselves that something is
   partial or not verified.
-- The implementer's instructions name `checks` and not the form of an entry.
-  Until they do, every report is ISSUES for its form, and claimed checks cannot
-  be compared with gate results. What is done about the instructions is open.
+- The implementer's instructions named `checks` and not the form of an entry,
+  so every report was ISSUES for its form and claimed checks could not be
+  compared with gate results. They now show one whole report, and a test holds
+  that example against the contract. In four runs made after the change all
+  four reports are valid and pass the check, and all 16 checks they call passed
+  agree with the gate's record. Four runs are not a rate.
+- The same change most likely moved what agents call "not verified": none of
+  the four reports says it, on tasks where earlier reports did. Whether a
+  report should tell "met by a test" from "shown on the running application"
+  is open.
 - A person no longer has to compare the file list and the commit by eye, and
   sees what the agent itself left open before reading the change.
 - The dispatch of P7b can act on the three answers.

@@ -1205,3 +1205,54 @@ partial; those changes pass their hidden tests too.
 - For a run with a retry the last report is taken, against the whole change.
 - The tasks are the twenty small ones of E1 and E2, on one demo project.
   Reports on larger changes may differ.
+
+### After the instructions were changed: four runs
+
+Made on 2026-11-30, after the counts above. They are a look at whether the
+change works, not an experiment: four runs, no rule fixed, nothing compared.
+
+**What was changed.** The implementer's instructions now show one whole report
+as an example and say what each field holds; the agent rules (`AGENTS.md`) name
+the form of a check, and that the files listed are the whole change. A test
+holds the example against the contract and against the kit's own report check.
+The contract and the check were not changed.
+
+**The runs.** The first four runs of an E2 plan in a folder of its own, with a
+seed picked by hand so that the four are four tasks: DEMO-202 with `max`,
+DEMO-201 with `pro`, DEMO-207 with `ultra`, DEMO-203 with `pro`. Claude Code
+2.1.330, the kit at the commit with the change, not dirty. The implementer ran
+on sonnet in one run and on opus in three (DEMO-203 is high risk, which `pro`
+gives to opus too). All four passed their first gate and pass their hidden
+tests. List price USD 4.17; the seven-day quota stood at 51 % afterwards.
+
+| | Before (154 runs) | After (4 runs) |
+|---|---|---|
+| Valid by the contract | 1 | 4 |
+| `checks` in the contract's form | 1 | 4 |
+| Checks called passed, held against the gate's record | those of 1 report | all 16, of 4 reports; all agree |
+| Task, brief, commit and files right | 153 | 4 |
+| A criterion called not verified | 36 | 0 |
+| PASS by the report check | 0 | 4 |
+
+So an agent that is shown the form writes it, with both models, and its report
+can then be checked whole: four of four, which is not a rate.
+
+**Not intended: no report says "not verified" any more.** Three of the four
+tasks are ones where earlier reports did: DEMO-203 in all 14 of its runs in E2
+and E3, DEMO-207 in 10 of 14, DEMO-202 in 4 of 14. The eight earlier reports
+of DEMO-203 in E3 were read for this. Most of their 20 such entries give the
+reason: no scenario of `asdk verify` can show the criterion, because the app is
+started without a data file or the criterion is about the README; and they add
+that the unit tests pass. The old instructions asked for evidence "such as the
+scenario and the evidence sha256". The new example has a criterion that is met
+by unit tests. The new report of DEMO-203 calls the same criteria met, on unit
+tests and on what the README now says.
+
+So the change of wording most likely moved what agents call "not verified":
+before, "not shown on the running application"; now, a passing test is enough
+for "met". Three runs cannot show it, and which of the two a person wants to be
+told is not decided. It is written here because the change was made to fix the
+form of `checks` and did more than that.
+
+One of the four runs wrote a helper script into the machine's own temp folder,
+as 14 of the 64 runs of E3 did.

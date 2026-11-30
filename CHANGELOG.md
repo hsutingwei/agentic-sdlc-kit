@@ -25,8 +25,17 @@ until 1.0 the command line and file formats may still change.
   leaves out files of its change, none names a wrong task, brief or commit, and
   37 say themselves that a criterion is not verified or the work partial; all
   of those changes pass their hidden tests
-  ([experiments.md](docs/experiments.md)). What is done about the instructions
-  is open.
+  ([experiments.md](docs/experiments.md)).
+- The implementer's instructions of the demo now show one whole agent report
+  as an example and say what each field holds; the agent rules (`AGENTS.md`,
+  template and demo) name the form of a check and that the files listed are
+  the whole change. A test holds the example against the contract and the
+  report check.
+- Four runs with the real Claude Code after that change, not an experiment:
+  all four reports are valid by the contract and pass the check, and all 16
+  checks they call passed agree with the gate's record. Not intended: none of
+  the four calls a criterion "not verified", on tasks where earlier reports
+  did when no scenario could show it. What is done about that is open.
 
 ### Experiment E3, results (E3d)
 

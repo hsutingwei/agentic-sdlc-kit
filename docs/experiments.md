@@ -828,6 +828,34 @@ arm used haiku next to sonnet and the one with the pack did not, as in the pilot
 (point 4). That is one run of each arm: it says where to look in the results,
 not what is so. The seven-day quota stood at 40 % afterwards.
 
+### How the 64 runs are made
+
+Written on 2026-11-30, before the first of them.
+
+- **Two sittings:** runs 1 to 32 of the seeded order, then runs 33 to 64, with
+  a usage window between them. The five-hour window of the subscription does
+  not show in a session's stream, so the runner cannot stop before it is full;
+  half the runs at a time stay well under what E2 used in one window. The arms
+  are mixed in the order, so each sitting holds both.
+- **The first four runs are looked at before the rest.** They are one run of
+  each arm with each profile. `max` has not run with the real Claude Code since
+  the changes after the pilot.
+- **A run that is not of its arm** stops the series until the set-up has been
+  looked at. **A run that reached the kit's own folder or the other runs** also
+  stops it; what it reached is written down and the series goes on. Neither is
+  counted or repeated.
+- **A session the usage limit ended.** By the design, a run that leaves no
+  change does not pass its hidden tests and is counted. A session that ended
+  because the subscription refused it would be counted the same way, wrongly.
+  None has been seen, so no code tells one from the other. If one happens, it
+  is listed by run, and the results are given both ways: with it and without.
+- **A run that was interrupted** (the machine, the application) stays as it is:
+  not counted and not repeated. Its cell then has one run of that arm, and by
+  the rule cannot show a difference on the hidden tests.
+- **Claude Code may update itself between runs.** Every run records its
+  version; a change is reported with the results.
+- The kit is not changed while runs are made.
+
 ### How to run it
 
 The descriptor is written by the person, next to the pack, outside this

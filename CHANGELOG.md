@@ -5,6 +5,14 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### README
+
+- Both READMEs now start with what the kit is for, the demo and the middle of
+  what it prints (a test holds that block against a run), what the kit does
+  against which fault of an agent, and what the experiments measured, with what
+  they do not show. The phase numbers are gone from the first page; the
+  fictional sample report says in its heading that it is fictional.
+
 ### A demo to watch
 
 - `npm run demo` (`node tools/demo.mjs [--short] [--keep] [--no-color]`): one

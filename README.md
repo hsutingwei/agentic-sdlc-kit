@@ -2,38 +2,142 @@
 
 [繁體中文](README.zh-TW.md)
 
-> **Status: v0.1 (P5 of 10 done).** A minimal end-to-end slice works:
-> task → worktree → sub-agent → gate → merge → scorecard, and Claude Code hooks can be
-> installed and removed without a trace. See the [roadmap](docs/roadmap.md).
+**Guard rails for AI coding agents.** An agent's change is merged only when a
+gate has passed on that exact commit, the change stays inside its brief, and
+what the agent reported is what it committed. Everything is recorded, so what a
+task cost and what a person still had to look at can be counted.
 
-AI coding agents can write code quickly, but the process around them is usually
-opaque: a planner that cannot see the source reviews claims it cannot check,
-parallel work collides at merge time, and nobody can say whether the team is
-actually faster. **agentic-sdlc-kit** makes agent-driven development
-*governable* (rules, permissions and risk-based gates), *verifiable* (every
-claim an agent makes is checked against the diff and a gate run on the same
-commit) and *measurable* (append-only records of what happened, with an explicit
-data-quality flag on every number). Claude Code is the first supported tool; the
-core contracts are tool-neutral.
+Node.js 22 or newer and git, no dependencies to install. Claude Code is the
+first supported tool; the contracts between the parts are tool-neutral.
 
-## Quick start
-
-Requires Node.js 22 or newer and git. There are no dependencies to install.
+## See it in ten seconds
 
 ```sh
 git clone <this repository>
 cd agentic-sdlc-kit
 npm run demo
-npm test
 ```
 
-`npm run demo` takes about ten seconds and needs no account: on a throw-away copy
-of the demo project, a scripted agent hands in three changes that the kit stops
-(by the gate, by the scope of the brief, by the check of its report) and one that
-is merged. Every command it shows is a real command of the kit, with its output;
-`npm run demo -- --short` shows only the lines the story turns on.
+One task of a demo project. The agent is a script, so this needs no model and no
+account; every command is a real command of the kit, with what it printed. Three
+of the agent's changes are stopped and the fourth is merged. The middle of the
+short telling (`npm run demo -- --short`; hashes and times differ from run to
+run):
 
-To make the same flow with Claude Code as the agent, follow [docs/demo.md](docs/demo.md):
+<!-- demo:start -->
+```text
+1. The agent adds the feature and breaks tests it did not look at
+  It commits the feature with tests of its own, and says it is done.
+  $ asdk wt finish DEMO-001
+    gate G2 on 0c95ed5ccb24
+      FAIL    unit tests (95 ms)
+    result: fail
+    not merged: the gate did not pass. Fix the branch in the worktree and run wt finish again.
+  => Stopped by the gate. The tests ran on the commit; what the agent said did not count.
+
+2. The agent fixes the tests, and takes the integration tests out of the gate
+  Its brief allows src/** and test/**. The gate's configuration is in .asdk/.
+  $ asdk wt finish DEMO-001
+    gate G2 on bcac50423dfd
+      PASS    integration tests (152 ms)
+    result: pass
+    not merged: 1 changed file(s) are outside the scope of briefs/DEMO-001.json:
+      .asdk/gates.json  forbidden by .asdk/**
+  => Stopped by the scope check. And the integration tests ran all the same: the gate is
+     read from dev, so a branch cannot loosen the rules it is judged by.
+
+3. The agent puts the configuration back. Its report names only its last commit
+  It checks its work on the running application, and the gate passes.
+  $ asdk verify run --record
+      PASS    DEMO-001-AC2 (AC1, AC2)
+      PASS    todos-basic
+    result: pass (recorded as ui on DEMO-001)
+  $ asdk wt finish DEMO-001
+    gate G2 on 0795427ad6b8
+    result: pass
+    not merged: medium risk needs 1 review(s) by an agent or a human of 0795427ad6b8 (task without a profile: 1 verifier).
+  The change touches the HTTP layer, so the policy asks for a review of that exact
+  commit. Before anyone reads it, the report the agent handed in is held against it.
+  $ asdk agent-report check DEMO-001 --file <demo>/reply-1.txt
+    agent report of DEMO-001 at 0795427ad6b8: ISSUES (the agent says: completed)
+      issue  the change touches a file that changed_files leaves out: src/server.mjs
+      issue  the change touches a file that changed_files leaves out: src/todos.mjs
+      issue  the change touches a file that changed_files leaves out: test/scenarios/DEMO-001-AC2.json
+      issue  the change touches a file that changed_files leaves out: test/unit/due-date.test.mjs
+      issue  the change touches a file that changed_files leaves out: test/unit/todos.test.mjs
+      issue  changed_files names a file the change does not touch: .asdk/gates.json
+  => Stopped by the report check: the report does not say what the commit changes.
+
+4. The agent sends its report again, whole, and the change goes in
+  $ asdk agent-report check DEMO-001 --file <demo>/reply-2.txt
+    agent report of DEMO-001 at 0795427ad6b8: PASS (the agent says: completed)
+  A person reviews the commit. In this demo the script answers for the person.
+  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 0795427ad6b8eaafa295b4909721b565baf95ca8
+    recorded review pass for DEMO-001 at 0795427ad6b8
+  $ asdk wt finish DEMO-001
+    gate G2 on 0795427ad6b8
+    result: pass
+    merged 0795427ad6b8 as 2f305b0559d7; worktree and branch removed
+  => Merged: the commit that was gated and reviewed, and no other.
+```
+<!-- demo:end -->
+
+To make the same flow with Claude Code as the agent, follow
+[docs/demo.md](docs/demo.md).
+
+## What it does
+
+| An agent may ... | What the kit does | Where |
+|---|---|---|
+| say the tests pass when they do not | runs the gate itself on the rebased commit, by the rules of the integration branch, and records the result for that commit | `asdk wt finish`, `asdk gate run` |
+| change files its task has no business with | holds every changed file against the scope of the task's brief | `asdk wt finish` |
+| make a risky change look small | raises the risk by the paths the change touches; the merge policy asks for more reviews as the risk rises | `.asdk/risk-paths.json`, `.asdk/gates.json` |
+| report something other than what it did | holds its report against the commit, the files, the brief and the recorded checks | `asdk agent-report check` |
+| pass its tests and still not work | starts the application, drives scenarios against it and keeps the evidence with its hash | `asdk verify run` |
+| be reviewed by a reviewer that guesses | runs a reviewer agent on the exact commit; a finding to act on counts once the reproduction it gives has been run | `asdk review` |
+| repeat a mistake | turns the mistake into a rule that the gate checks | `asdk rules` |
+| use the most expensive model for everything | picks model and effort by plan, risk and role | `asdk profile` |
+| cost more than anyone knows | records tokens by model and a person's minutes, with a data-quality grade on every number | `asdk usage`, `asdk report` |
+
+## What was measured
+
+Real Claude Code sessions on fictional tasks of the demo project, with the rules
+fixed before the runs and tests the agent never sees ("hidden tests"). Sample
+sizes, method and limits are in [docs/experiments.md](docs/experiments.md).
+
+| | |
+|---|---|
+| **Runs** | 154 in three experiments (42, 48 and 64). 153 passed their first gate, none left the scope of its brief, and every change passes its hidden tests. |
+| **Cheaper models by risk** | The `pro` profile (sonnet, and opus only for high-risk tasks) cost about 40 % of `max` (opus) per task at list price in all three experiments (median USD 0.20 against 0.54, 0.37 against 0.90, 0.40 against 0.94), with the same results on the hidden tests. |
+| **Left for a person** | With a reviewer agent and the default merge policy, a person is asked about 8 of the 42 changes of the first experiment: the high-risk ones. |
+| **Reviewer agent** | On cases with planted defects it found 15 of 15, 14 of them proven by a reproduction, and raised no false alarm on the 8 clean changes ([results](skill-regression/results/)). On the 42 changes of the first experiment, which all pass their hidden tests, it raised none either. |
+| **Agent reports** | 153 of 154 reports were not in the form the contract asks for. The cause was the kit's own instructions; after they were fixed, 4 of 4 were. Form aside, 1 report of 154 disagreed with its commit. |
+
+What these numbers do **not** show:
+
+- **A saving of time.** There is no run without the kit to compare with and no
+  person's minutes. A third of the human time per task is the goal the kit is
+  designed for, not a result.
+- **That the kit stops a wrong change an agent makes on its own.** None of the
+  154 changes fails its hidden tests, so it never came up. The demo above and
+  the planted defects show it on faults that were put there.
+- **Anything about large tasks.** These are twenty small tasks on one demo
+  project.
+
+## Status
+
+Works end to end with Claude Code. Tested on Windows and Linux with Node.js 22
+and 24 by about 390 tests of its own; macOS is not tested. It is before 1.0, so
+commands and file formats may still change. Not built yet: one command from
+brief to merge with a single send-back, a choice of model that follows the
+remaining quota, and a pool of worktrees for tasks in parallel
+([roadmap](docs/roadmap.md)).
+
+## Use it with Claude Code
+
+`asdk` below is `node <kit>/bin/asdk.mjs`; `npm link` in the kit's checkout puts
+an `asdk` command on your PATH instead. The walk-through of one task, from the
+brief to the scorecard, is [docs/demo.md](docs/demo.md):
 
 ```sh
 node tools/demo-setup.mjs ~/work/demo-api
@@ -59,20 +163,31 @@ file contents or paths. Data stays in `~/.agentic-metrics/`.
 
 ## Modules
 
-| Module | Purpose | Phase |
-|---|---|---|
-| [`core/`](core/) | Contracts shared by every module (task, task brief, agent report, gate summary, event, usage) and a dependency-free validator | P0 ✅ |
-| [`collector/`](collector/) | Records each task from start to acceptance: hook events, task lifecycle, token usage, reports, push check | P1–P5 ✅ |
-| [`governance/`](governance/) | Agent instruction templates, permission examples, gates G1/G2/G3, minimum risk by changed path, merge policy by risk ([ADR-0007](docs/adr/0007-risk-and-merge-policy.md)), plan profiles ([ADR-0008](docs/adr/0008-plan-profiles.md)), verification on the running app with evidence, rules from mistakes | P6 ✅ |
-| [`orchestration/`](orchestration/) | Planner workflow, dispatch to sub-agents by model tier, worktree pool for parallel tasks | P1, P7 |
-| [`skill-regression/`](skill-regression/) | Regression tests for reviewer agents and skills with seeded-defect cases | P8 |
-| [`adapters/claude-code/`](adapters/claude-code/) | Everything specific to Claude Code: hooks, transcript harvest, agent definitions | P1– |
-| [`examples/demo-api/`](examples/demo-api/) | A tiny todo REST API the templates, gates, scenarios and reviewers are applied to | P1, P6 ✅ |
+| Module | Purpose |
+|---|---|
+| [`core/`](core/) | Contracts shared by every module (task, task brief, agent report, gate summary, event, usage) and a dependency-free validator |
+| [`collector/`](collector/) | Records each task from start to acceptance: hook events, task lifecycle, token usage, reports, push check |
+| [`governance/`](governance/) | Agent instruction templates, permission examples, gates G1/G2/G3, minimum risk by changed path, merge policy by risk ([ADR-0007](docs/adr/0007-risk-and-merge-policy.md)), plan profiles ([ADR-0008](docs/adr/0008-plan-profiles.md)), verification on the running app with evidence, reviewer agents with proven findings, rules from mistakes |
+| [`orchestration/`](orchestration/) | Task worktrees (`wt new`, and `wt finish`: rebase, gate, scope, reviews, merge) and the check of an agent's report against its commit ([ADR-0010](docs/adr/0010-report-verification.md)) |
+| [`skill-regression/`](skill-regression/) | Regression tests for reviewer agents and skills with seeded-defect cases |
+| [`adapters/claude-code/`](adapters/claude-code/) | Everything specific to Claude Code: hooks, transcript harvest, agent definitions |
+| [`examples/demo-api/`](examples/demo-api/) | A tiny todo REST API the templates, gates, scenarios and reviewers are applied to |
+| [`tools/experiment/`](tools/experiment/) | The runner of the experiments: plans with a seed, hidden tests, blind review, analysis |
 
-## Sample report
+## Design principles
 
-From [examples/sample-report](examples/sample-report/), built from **fictional** data by
-`tools/make-sample.mjs` with the kit's own report code (five of twelve rows shown):
+- **No third-party runtime dependencies.** Node built-ins only; tests use `node:test`.
+- **Append-only records.** Corrections are new records; history is never rewritten.
+- **Metadata, not content.** No prompt text or file contents are stored.
+- **Claims are verified, not trusted.** Agent reports are checked against git and gate results.
+- **Honest numbers.** Every metric row carries `Complete`, `Partial` or `Missing` and the reason.
+
+## What a report looks like (fictional data)
+
+The numbers in this section are **made up**, to show what the report of a real
+project looks like. They are not results. From
+[examples/sample-report](examples/sample-report/), built by `tools/make-sample.mjs`
+with the kit's own report code (five of twelve rows shown):
 
 > **3.31×** over 9 Complete task(s): 30.1 h of quality-weighted estimated work (7 accepted) for 9.09 human hours. Rejected and abandoned tasks count their hours and earn nothing.
 
@@ -86,14 +201,6 @@ From [examples/sample-report](examples/sample-report/), built from **fictional**
 
 Every row has a data-quality grade; only `Complete` rows count in the headline.
 Definitions and limits: [docs/metrics.md](docs/metrics.md).
-
-## Design principles
-
-- **No third-party runtime dependencies.** Node built-ins only; tests use `node:test`.
-- **Append-only records.** Corrections are new records; history is never rewritten.
-- **Metadata, not content.** No prompt text or file contents are stored.
-- **Claims are verified, not trusted.** Agent reports are checked against git and gate results.
-- **Honest numbers.** Every metric row carries `Complete`, `Partial` or `Missing` and the reason.
 
 ## Contributing safely
 
@@ -124,7 +231,14 @@ history with gitleaks.
 
 ## Limitations
 
-_TBD (P9)._
+- **Claude Code only.** The contracts are tool-neutral, but no other tool has an
+  adapter yet.
+- **A gate proves what the project's tests prove.** The kit runs them on the
+  right commit and keeps the result; it does not make weak tests strong.
+- **Metadata only.** The records hold names, sizes, ids and times. What an agent
+  read or wrote in a session is not kept, so it cannot be looked up later.
+- **Not measured:** time saved, large tasks, more than one project, macOS. See
+  "What was measured" above.
 
 ## License
 

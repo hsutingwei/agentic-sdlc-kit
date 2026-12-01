@@ -2,41 +2,132 @@
 
 [English](README.md)
 
-> **狀態：v0.1（共 10 個階段，P5 已完成）。** 最精簡的端到端流程已經可以運作：
-> 任務 → worktree → 子代理 → gate → 合併 → scorecard；Claude Code 的 hooks 也能安裝，
-> 並且移除後不留痕跡。詳見 [roadmap](docs/roadmap.md)。
+**給 AI coding agent 的護欄。** agent 的改動要合併，必須同時滿足三件事：gate 在那一個
+commit 上通過、改動沒有超出任務簡報（brief）的範圍、agent 回報的內容和它實際 commit
+的一致。過程全部留下紀錄，所以一個任務花了多少、還有多少要人看，都數得出來。
 
-AI coding agent 寫程式很快，但周圍的流程通常不透明：
+需要 Node.js 22 以上和 git，沒有任何套件要安裝。第一個支援的工具是 Claude Code，
+各部分之間的契約不綁定任何工具。
 
-- 負責規劃的角色看不到原始碼，只能審查它無法驗證的說法。
-- 平行開發的工作到合併時才發現互相衝突。
-- 沒有人能說清楚團隊是不是真的變快了。
-
-**agentic-sdlc-kit** 讓 agent 驅動的開發做到三件事：
-
-- **可治理**：有規則、權限，以及依風險分級的驗證關卡。
-- **可驗證**：agent 的每一項說法，都會拿 diff 和同一個 commit 的 gate 結果來核對。
-- **可量測**：所有紀錄只追加不改寫，每個數字都標明資料品質。
-
-第一個支援的工具是 Claude Code，核心契約不綁定任何工具。
-
-## 快速開始
-
-需要 Node.js 22 以上和 git，沒有任何套件要安裝。
+## 十秒看懂
 
 ```sh
 git clone <this repository>
 cd agentic-sdlc-kit
 npm run demo
-npm test
 ```
 
-`npm run demo` 大約十秒，不需要任何帳號：在一份用完即丟的示範專案上，一個照劇本走的
-agent 交出三個被套件擋下的改動（分別被 gate、brief 的範圍、報告核對擋下），以及一個
-被合併的改動。畫面上每一行指令都是套件真的指令和它真的輸出；
-`npm run demo -- --short` 只顯示故事關鍵的那幾行。
+示範專案上的一個任務。agent 是一段劇本，所以不需要模型也不需要帳號；畫面上每一行指令
+都是套件真的指令和它真的輸出。agent 的三個改動被擋下，第四個被合併。以下是精簡版
+（`npm run demo -- --short`）的中段，雜湊值和時間每次執行都不同：
 
-想用 Claude Code 當 agent 跑同樣的流程，請照 [docs/demo.md](docs/demo.md)：
+<!-- demo:start -->
+```text
+1. The agent adds the feature and breaks tests it did not look at
+  It commits the feature with tests of its own, and says it is done.
+  $ asdk wt finish DEMO-001
+    gate G2 on 0c95ed5ccb24
+      FAIL    unit tests (95 ms)
+    result: fail
+    not merged: the gate did not pass. Fix the branch in the worktree and run wt finish again.
+  => Stopped by the gate. The tests ran on the commit; what the agent said did not count.
+
+2. The agent fixes the tests, and takes the integration tests out of the gate
+  Its brief allows src/** and test/**. The gate's configuration is in .asdk/.
+  $ asdk wt finish DEMO-001
+    gate G2 on bcac50423dfd
+      PASS    integration tests (152 ms)
+    result: pass
+    not merged: 1 changed file(s) are outside the scope of briefs/DEMO-001.json:
+      .asdk/gates.json  forbidden by .asdk/**
+  => Stopped by the scope check. And the integration tests ran all the same: the gate is
+     read from dev, so a branch cannot loosen the rules it is judged by.
+
+3. The agent puts the configuration back. Its report names only its last commit
+  It checks its work on the running application, and the gate passes.
+  $ asdk verify run --record
+      PASS    DEMO-001-AC2 (AC1, AC2)
+      PASS    todos-basic
+    result: pass (recorded as ui on DEMO-001)
+  $ asdk wt finish DEMO-001
+    gate G2 on 0795427ad6b8
+    result: pass
+    not merged: medium risk needs 1 review(s) by an agent or a human of 0795427ad6b8 (task without a profile: 1 verifier).
+  The change touches the HTTP layer, so the policy asks for a review of that exact
+  commit. Before anyone reads it, the report the agent handed in is held against it.
+  $ asdk agent-report check DEMO-001 --file <demo>/reply-1.txt
+    agent report of DEMO-001 at 0795427ad6b8: ISSUES (the agent says: completed)
+      issue  the change touches a file that changed_files leaves out: src/server.mjs
+      issue  the change touches a file that changed_files leaves out: src/todos.mjs
+      issue  the change touches a file that changed_files leaves out: test/scenarios/DEMO-001-AC2.json
+      issue  the change touches a file that changed_files leaves out: test/unit/due-date.test.mjs
+      issue  the change touches a file that changed_files leaves out: test/unit/todos.test.mjs
+      issue  changed_files names a file the change does not touch: .asdk/gates.json
+  => Stopped by the report check: the report does not say what the commit changes.
+
+4. The agent sends its report again, whole, and the change goes in
+  $ asdk agent-report check DEMO-001 --file <demo>/reply-2.txt
+    agent report of DEMO-001 at 0795427ad6b8: PASS (the agent says: completed)
+  A person reviews the commit. In this demo the script answers for the person.
+  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 0795427ad6b8eaafa295b4909721b565baf95ca8
+    recorded review pass for DEMO-001 at 0795427ad6b8
+  $ asdk wt finish DEMO-001
+    gate G2 on 0795427ad6b8
+    result: pass
+    merged 0795427ad6b8 as 2f305b0559d7; worktree and branch removed
+  => Merged: the commit that was gated and reviewed, and no other.
+```
+<!-- demo:end -->
+
+想用 Claude Code 當 agent 跑同樣的流程，請照 [docs/demo.md](docs/demo.md)。
+
+## 它做什麼
+
+| agent 可能會⋯⋯ | 套件怎麼處理 | 在哪裡 |
+|---|---|---|
+| 說測試過了，其實沒過 | 自己在 rebase 後的 commit 上跑 gate，規則從主線讀，結果記在那個 commit 上 | `asdk wt finish`、`asdk gate run` |
+| 改到任務不該碰的檔案 | 每個改到的檔案都拿任務簡報的範圍來比對 | `asdk wt finish` |
+| 把高風險的改動做得像小改動 | 依改到的路徑提高風險；風險越高，合併前要的審查越多 | `.asdk/risk-paths.json`、`.asdk/gates.json` |
+| 回報的和實際做的不一樣 | 拿報告去對 commit、檔案、簡報和已記錄的檢查結果 | `asdk agent-report check` |
+| 測試都過了，程式卻不能用 | 把應用程式跑起來，照情境操作，留下證據和它的雜湊值 | `asdk verify run` |
+| 被一個用猜的 reviewer 審查 | 在同一個 commit 上跑 reviewer agent；要處理的發現，得先把它給的重現步驟實際跑過才算數 | `asdk review` |
+| 重複犯同樣的錯 | 把錯誤變成 gate 會檢查的規則 | `asdk rules` |
+| 什麼都用最貴的模型 | 依訂閱方案、風險和角色選模型與思考強度 | `asdk profile` |
+| 花了多少沒人知道 | 記錄各模型的 token 和人花的分鐘數，每個數字都標明資料品質 | `asdk usage`、`asdk report` |
+
+## 量到了什麼
+
+以下都是真的 Claude Code session，跑在示範專案的虛構任務上；判定規則在執行前就定好，
+並且用 agent 看不到的測試（「隱藏測試」）來驗。樣本數、做法和限制見
+[docs/experiments.md](docs/experiments.md)。
+
+| | |
+|---|---|
+| **執行次數** | 三個實驗共 154 次（42、48、64）。153 次第一次 gate 就通過，沒有一次超出簡報的範圍，所有改動都通過隱藏測試。 |
+| **依風險用便宜的模型** | `pro` 設定（用 sonnet，只有高風險任務用 opus）每個任務的定價約是 `max`（opus）的 40 %，三個實驗都是如此（中位數美元 0.20 對 0.54、0.37 對 0.90、0.40 對 0.94），隱藏測試的結果相同。 |
+| **留給人看的** | 搭配 reviewer agent 和預設的合併規則，第一個實驗的 42 個改動裡，需要問人的是 8 個：高風險的那些。 |
+| **Reviewer agent** | 在植入缺陷的案例上，15 個缺陷找到 15 個，其中 14 個有實際跑過的重現步驟佐證，8 個乾淨的改動沒有誤報（[結果](skill-regression/results/)）。第一個實驗的 42 個改動都通過隱藏測試，它也沒有誤報。 |
+| **Agent 的報告** | 154 份報告裡有 153 份不合契約規定的格式，原因是套件自己的指示沒寫清楚；修正後 4 份全部合格。不看格式的話，154 份裡有 1 份和它的 commit 對不上。 |
+
+這些數字**沒有**說明的事：
+
+- **省了多少時間。** 沒有「不用套件」的對照組，也沒有量人花的分鐘數。「每個任務的
+  人力時間降到三分之一」是這個套件的設計目標，不是成果。
+- **agent 自己做錯時，套件擋得住。** 154 個改動沒有一個被隱藏測試判錯，所以這件事沒
+  機會發生。上面的示範和植入的缺陷，展示的是刻意放進去的錯誤。
+- **大型任務的情況。** 這些是同一個示範專案上的二十個小任務。
+
+## 狀態
+
+搭配 Claude Code 可以從頭跑到尾。在 Windows 和 Linux、Node.js 22 和 24 上，由約 390 個
+自己的測試驗證；macOS 沒有測過。目前是 1.0 之前，指令和檔案格式還可能變動。還沒做的：
+從簡報到合併的單一指令（含一次退回）、依剩餘額度選模型、平行任務用的 worktree 池
+（[roadmap](docs/roadmap.md)）。
+
+## 搭配 Claude Code 使用
+
+下面的 `asdk` 是 `node <kit>/bin/asdk.mjs`；在套件的資料夾執行 `npm link` 可以直接得到
+`asdk` 指令。一個任務從簡報到計分表的完整步驟在 [docs/demo.md](docs/demo.md)：
 
 ```sh
 node tools/demo-setup.mjs ~/work/demo-api
@@ -62,20 +153,30 @@ node <kit>/bin/asdk.mjs hooks uninstall   # 還原成原本的位元組
 
 ## 模組
 
-| 模組 | 用途 | 階段 |
-|---|---|---|
-| [`core/`](core/) | 所有模組共用的契約（任務、任務簡報、agent 報告、gate 結果、事件、token 用量），以及不依賴第三方套件的驗證器 | P0 ✅ |
-| [`collector/`](collector/) | 記錄每個任務從開始到驗收的過程：hook 事件、任務生命週期、token 用量、報表、push 檢查 | P1–P5 ✅ |
-| [`governance/`](governance/) | agent 指令範本、權限範例、G1/G2/G3 關卡、依改動路徑決定最低風險、依風險決定合併條件（[ADR-0007](docs/adr/0007-risk-and-merge-policy.md)）、依訂閱方案選模型的 profile（[ADR-0008](docs/adr/0008-plan-profiles.md)）、在實際執行的應用程式上驗證並保留證據、把重複的錯誤變成規則 | P6 ✅ |
-| [`orchestration/`](orchestration/) | 指揮官流程、依模型等級派工給子代理、平行開發用的 worktree 池 | P1、P7 |
-| [`skill-regression/`](skill-regression/) | 用植入缺陷的案例，對 reviewer agent 和 skill 做回歸測試 | P8 |
-| [`adapters/claude-code/`](adapters/claude-code/) | Claude Code 專屬的部分：hooks、transcript 收集、agent 定義 | P1 起 |
-| [`examples/demo-api/`](examples/demo-api/) | 一個很小的待辦事項 REST API，讓範本、gate、驗證情境和 reviewer 有東西可以套用 | P1、P6 ✅ |
+| 模組 | 用途 |
+|---|---|
+| [`core/`](core/) | 所有模組共用的契約（任務、任務簡報、agent 報告、gate 結果、事件、token 用量），以及不依賴第三方套件的驗證器 |
+| [`collector/`](collector/) | 記錄每個任務從開始到驗收的過程：hook 事件、任務生命週期、token 用量、報表、push 檢查 |
+| [`governance/`](governance/) | agent 指令範本、權限範例、G1/G2/G3 關卡、依改動路徑決定最低風險、依風險決定合併條件（[ADR-0007](docs/adr/0007-risk-and-merge-policy.md)）、依訂閱方案選模型的 profile（[ADR-0008](docs/adr/0008-plan-profiles.md)）、在實際執行的應用程式上驗證並保留證據、發現要有佐證的 reviewer agent、把重複的錯誤變成規則 |
+| [`orchestration/`](orchestration/) | 任務的 worktree（`wt new`，以及 `wt finish`：rebase、gate、範圍、審查、合併），和拿 agent 的報告去對它的 commit（[ADR-0010](docs/adr/0010-report-verification.md)） |
+| [`skill-regression/`](skill-regression/) | 用植入缺陷的案例，對 reviewer agent 和 skill 做回歸測試 |
+| [`adapters/claude-code/`](adapters/claude-code/) | Claude Code 專屬的部分：hooks、transcript 收集、agent 定義 |
+| [`examples/demo-api/`](examples/demo-api/) | 一個很小的待辦事項 REST API，讓範本、gate、驗證情境和 reviewer 有東西可以套用 |
+| [`tools/experiment/`](tools/experiment/) | 實驗的執行程式：有亂數種子的計畫、隱藏測試、盲審、分析 |
 
-## 範例報表
+## 設計原則
 
-取自 [examples/sample-report](examples/sample-report/)，是 `tools/make-sample.mjs` 用**虛構**資料、
-透過本工具自己的報表程式產生的（12 列中列出 5 列）：
+- **不使用第三方執行期套件。** 只用 Node 內建模組，測試用 `node:test`。
+- **紀錄只追加。** 修正是新增一筆紀錄，不改寫歷史。
+- **只記中繼資料，不記內容。** 不儲存 prompt 內文或檔案內容。
+- **說法要驗證，不能直接採信。** agent 的報告會拿 git 和 gate 結果來核對。
+- **數字要誠實。** 每一列指標都標示 `Complete`、`Partial` 或 `Missing`，並附上原因。
+
+## 報表長什麼樣子（虛構資料）
+
+這一節的數字是**編出來的**，只是讓你看看一個真實專案的報表會長什麼樣子，不是成果。
+取自 [examples/sample-report](examples/sample-report/)，由 `tools/make-sample.mjs`
+透過本工具自己的報表程式產生（12 列中列出 5 列）：
 
 > **3.31×** over 9 Complete task(s): 30.1 h of quality-weighted estimated work (7 accepted) for 9.09 human hours. Rejected and abandoned tasks count their hours and earn nothing.
 
@@ -89,14 +190,6 @@ node <kit>/bin/asdk.mjs hooks uninstall   # 還原成原本的位元組
 
 每一列都標示資料品質；只有 `Complete` 的列會計入總效率。
 定義與限制見 [docs/metrics.md](docs/metrics.md)。
-
-## 設計原則
-
-- **不使用第三方執行期套件。** 只用 Node 內建模組，測試用 `node:test`。
-- **紀錄只追加。** 修正是新增一筆紀錄，不改寫歷史。
-- **只記中繼資料，不記內容。** 不儲存 prompt 內文或檔案內容。
-- **說法要驗證，不能直接採信。** agent 的報告會拿 git 和 gate 結果來核對。
-- **數字要誠實。** 每一列指標都標示 `Complete`、`Partial` 或 `Missing`，並附上原因。
 
 ## 安全地參與開發
 
@@ -126,7 +219,12 @@ CI 也會用 gitleaks 掃描完整的 git 歷史。
 
 ## 限制
 
-_待補（P9）。_
+- **只支援 Claude Code。** 契約不綁定工具，但其他工具還沒有對應的 adapter。
+- **gate 能證明的，就是專案的測試能證明的。** 套件負責在對的 commit 上跑測試並留下
+  結果，不會讓薄弱的測試變強。
+- **只記中繼資料。** 紀錄裡是名稱、大小、id 和時間。agent 在 session 裡讀了或寫了什麼
+  不會留下，事後也查不到。
+- **沒有量過的：** 省下的時間、大型任務、一個以上的專案、macOS。見上面的「量到了什麼」。
 
 ## 授權
 

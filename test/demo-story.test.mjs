@@ -69,6 +69,18 @@ test('the story: three changes are stopped, each by what it says, and one is mer
     assert.equal(short.filter((line) => line.includes(stop)).length, 1, stop);
   }
 
+  // Both READMEs show the middle of the short telling. It is what a run prints, with
+  // the hashes and the times of the run it was copied from.
+  const mask = (line) => line.split(String.fromCharCode(92)).join('/').replace(/[0-9a-f]{12,}/g, '<hash>').replace(/\(\d+ ms\)/g, '(<time>)');
+  const middle = short.slice(short.findIndex((line) => line.startsWith('1. ')), short.findIndex((line) => line.startsWith('  => Merged:')) + 1).map(mask);
+  assert.ok(middle.length > 40);
+  for (const file of ['README.md', 'README.zh-TW.md']) {
+    const shown = /<!-- demo:start -->\n```text\n([\s\S]*?)\n```\n<!-- demo:end -->/.exec(readFileSync(path.join(KIT, file), 'utf8'));
+    assert.ok(shown, `${file} has no demo block`);
+    assert.deepEqual(shown[1].split('\n').map(mask), middle, `${file} does not show what the demo prints; copy the middle of "npm run demo -- --short" into it`);
+    assert.equal(/[A-Za-z]:[\\/]|\/home\/|\/Users\//.test(shown[1]), false, `${file} shows a path of a machine`);
+  }
+
   // No path of this machine is shown, with either slash.
   const all = full.join('\n');
   for (const dir of [root, KIT, sb.root]) for (const form of [dir, dir.split(path.sep).join('/')]) assert.equal(all.includes(form), false, form);

@@ -23,10 +23,17 @@ Requires Node.js 22 or newer and git. There are no dependencies to install.
 ```sh
 git clone <this repository>
 cd agentic-sdlc-kit
+npm run demo
 npm test
 ```
 
-To try the flow on a throw-away demo project, follow [docs/demo.md](docs/demo.md):
+`npm run demo` takes about ten seconds and needs no account: on a throw-away copy
+of the demo project, a scripted agent hands in three changes that the kit stops
+(by the gate, by the scope of the brief, by the check of its report) and one that
+is merged. Every command it shows is a real command of the kit, with its output;
+`npm run demo -- --short` shows only the lines the story turns on.
+
+To make the same flow with Claude Code as the agent, follow [docs/demo.md](docs/demo.md):
 
 ```sh
 node tools/demo-setup.mjs ~/work/demo-api

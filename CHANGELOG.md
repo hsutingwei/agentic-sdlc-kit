@@ -5,6 +5,17 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### A demo to watch
+
+- `npm run demo` (`node tools/demo.mjs [--short] [--keep] [--no-color]`): one
+  task of the demo project told as a story with the real CLI, in about ten
+  seconds. A scripted agent breaks tests it did not look at (stopped by the
+  gate), takes the integration tests out of the gate's configuration (stopped
+  by the scope check, and the tests ran all the same, since the gate is read
+  from the integration branch), and hands in a report that names only its last
+  commit (stopped by the report check); then the change is reviewed and merged.
+  No model, no account, a folder and a home of its own, removed at the end.
+
 ### Agent reports checked against the commit (P7a)
 
 - `asdk agent-report check <ID> [--file <path>] [--json]`: finds the agent

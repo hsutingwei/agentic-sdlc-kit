@@ -7,6 +7,14 @@ is merged into `dev`, and the task ends up as a row in the scorecard.
 The automated test `test/e2e-demo.test.mjs` runs the same flow with a scripted
 agent instead of Claude, so it needs no account and runs in CI.
 
+**To only watch it:** `npm run demo` in the kit's checkout tells the same task as
+a story in about ten seconds, with a scripted agent: three of its changes are
+stopped (by the gate, by the scope of the brief, by the check of its report) and
+the fourth is merged. It works in a folder of its own under the machine's temp
+folder, with a home folder of its own, and removes it at the end (`--keep` leaves
+it and says where; `--short` shows only the lines the story turns on). Nothing
+of yours is read or changed, and no quota is used.
+
 **Cost:** step 5 uses your Claude Code plan's quota (one sub-agent run on a
 small change). Everything else runs locally.
 

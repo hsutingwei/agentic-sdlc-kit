@@ -27,10 +27,16 @@ AI coding agent 寫程式很快，但周圍的流程通常不透明：
 ```sh
 git clone <this repository>
 cd agentic-sdlc-kit
+npm run demo
 npm test
 ```
 
-想在一個用完即丟的示範專案上試跑整個流程，請照 [docs/demo.md](docs/demo.md)：
+`npm run demo` 大約十秒，不需要任何帳號：在一份用完即丟的示範專案上，一個照劇本走的
+agent 交出三個被套件擋下的改動（分別被 gate、brief 的範圍、報告核對擋下），以及一個
+被合併的改動。畫面上每一行指令都是套件真的指令和它真的輸出；
+`npm run demo -- --short` 只顯示故事關鍵的那幾行。
+
+想用 Claude Code 當 agent 跑同樣的流程，請照 [docs/demo.md](docs/demo.md)：
 
 ```sh
 node tools/demo-setup.mjs ~/work/demo-api

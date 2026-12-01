@@ -19,8 +19,10 @@ function setup(t, label) {
   const dir = sb.join('實驗 E1');
   savePlan(dir, buildPlan({ tasks: TASKS, seed: 5, pilot: 'DEMO-101' }));
   const run = (run, task, profile, mode) => executeRun(dir, { run, task, profile, repeat: 1, pilot: false }, { baseEnv: { ...sb.env, FAKE_CLAUDE_MODE: mode }, claude });
-  // A fixed clock, so review minutes are exact.
-  let clock = Date.parse('2026-11-25T09:00:00Z');
+  // A clock of the test's own, so review minutes are exact. It starts after the runs,
+  // as a review does: events are filed by month and read in that order, so a review
+  // dated before its run is read before the task has started.
+  let clock = (Math.floor(Date.now() / 3600000) + 2) * 3600000;
   const now = () => new Date(clock);
   const tick = (minutes) => {
     clock += minutes * 60000;

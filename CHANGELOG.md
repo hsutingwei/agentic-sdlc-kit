@@ -5,6 +5,15 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Roadmap
+
+- P7b to P7d are dropped for R1 to R7: a fix for `wt finish`, `asdk init` and
+  `asdk doctor`, numbers counted without a person, a page for the reviewer, one
+  flow for a task as checkpoints, use on two real projects, and gate steps by
+  changed path ([roadmap](docs/roadmap.md)).
+- README: the reviewer agent's regression numbers are those of the reviewer in
+  use (15 of 15 planted defects found, each proven), not of the one before it.
+
 ### README
 
 - Both READMEs now start with what the kit is for, the demo and the middle of

@@ -38,7 +38,8 @@ function isFile(file) {
 export function findCommand(cmd, { env = process.env, cwd = process.cwd(), platform = process.platform } = {}) {
   const windows = platform === 'win32';
   const named = cmd.includes('/') || (windows && cmd.includes(BACKSLASH));
-  const dirs = named ? [cwd] : (envValue(env, 'PATH') ?? '').split(windows ? ';' : ':').filter(Boolean);
+  // The PATH is this machine's, whatever system's rules are asked for: it is split as this machine writes it.
+  const dirs = named ? [cwd] : (envValue(env, 'PATH') ?? '').split(path.delimiter).filter(Boolean);
   const extensions = windows && path.extname(cmd) === '' ? (envValue(env, 'PATHEXT') ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
   for (const dir of dirs) {
     for (const extension of extensions) {

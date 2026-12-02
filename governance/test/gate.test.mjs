@@ -94,7 +94,9 @@ test('a step whose command is a batch file runs on Windows, and an argument cmd.
   const tools = sb.join('工具 夾');
   mkdirSync(tools);
   writeFileSync(path.join(tools, 'demo-tool.cmd'), ['@echo off', 'echo ran with %1', 'if "%1"=="bad" exit /b 3', 'exit /b 0', ''].join(String.fromCharCode(13, 10)));
-  const env = { ...sb.env, PATH: `${tools};${sb.env.PATH ?? sb.env.Path}` };
+  // Windows names the variable Path or PATH; a second one beside it would not be the one that is read.
+  const pathName = Object.keys(sb.env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
+  const env = { ...sb.env, [pathName]: `${tools};${sb.env[pathName] ?? ''}` };
   const step = (...args) => {
     writeGates(repo, { G1: { verifies: 'unit', steps: [{ name: 'tool', kind: 'unit', run: ['demo-tool', ...args] }] } });
     const run = runGate(env, { gate: 'G1', cwd: repo });

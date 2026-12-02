@@ -22,6 +22,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean } from '../../core/git.mjs';
+import { integrationBranch } from '../../core/project.mjs';
 import { validateContract } from '../../core/validate.mjs';
 import { dataPath } from '../../collector/lib/paths.mjs';
 import { findProject, loadConfig } from '../../collector/lib/registry.mjs';
@@ -213,7 +214,7 @@ export function checkTaskReport(env, { taskId, text, record = true, now }) {
   if (marker?.merged) throw ruleError(`task ${taskId} is merged already; a report is checked against the task branch before the merge`);
   if (!marker || !existsSync(marker.path)) throw ruleError(`task ${taskId} has no worktree`);
 
-  const integration = project.integration_branch ?? 'dev';
+  const integration = integrationBranch(project.root, project);
   const base = git(['rev-parse', `refs/heads/${integration}`], { cwd: project.root, env });
   const head = headSha(marker.path, env);
   const { report, candidates } = findReport(text);

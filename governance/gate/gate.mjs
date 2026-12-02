@@ -11,10 +11,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { startable } from '../../core/command.mjs';
 import { usageError } from '../../core/errors.mjs';
+import { integrationBranch } from '../../core/project.mjs';
 import { git, headSha, isClean, repoInfo, tryGit } from '../../core/git.mjs';
 import { validateContract } from '../../core/validate.mjs';
 import { dataPath } from '../../collector/lib/paths.mjs';
-import { resolveProject } from '../../collector/lib/registry.mjs';
+import { findProject, loadConfig, resolveProject } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
 import { CHECKS, loadTaskRecords, verifyTask } from '../../collector/lib/tasks.mjs';
@@ -154,7 +155,7 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, rulesF
 
   const head = headSha(top, env);
   if (!head) throw usageError('the repository has no commits yet');
-  const baseBranch = config.integration_branch ?? 'dev';
+  const baseBranch = integrationBranch(rulesTop, findProject(loadConfig(env), project.project_id));
   const base = tryGit(['rev-parse', '--verify', '-q', `refs/heads/${baseBranch}`], { cwd: top, env });
   const runnerId = runner ?? config.runner_id ?? 'local';
   if (!NAME.test(runnerId)) throw usageError(`invalid runner id "${runnerId}"`);

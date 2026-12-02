@@ -20,6 +20,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync } from 'nod
 import path from 'node:path';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean, tryGit } from '../../core/git.mjs';
+import { integrationBranch, worktreeCopyFiles } from '../../core/project.mjs';
 import { findProject, loadConfig, worktreeRoot } from '../../collector/lib/registry.mjs';
 import { listWorktreeMarkers, readWorktreeMarker, removeWorktreeMarker, writeWorktreeMarker } from '../../collector/lib/state.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
@@ -52,7 +53,7 @@ function projectOf(env, task) {
   const config = loadConfig(env);
   const project = findProject(config, task.project_id);
   if (!project) throw usageError(`project ${task.project_id} is not registered`);
-  return { config, project, integration: project.integration_branch ?? 'dev' };
+  return { config, project, integration: integrationBranch(project.root, project) };
 }
 
 /** How a worktree is removed. A test puts another in its place, since a folder in use can be removed on POSIX. */
@@ -190,7 +191,7 @@ export function newWorktree(env, { taskId, slug, now }) {
   // Untracked local files (for example hook settings) do not follow a new
   // worktree; copy only the ones the project lists explicitly.
   const copied = [];
-  for (const rel of project.worktree_copy_files ?? []) {
+  for (const rel of worktreeCopyFiles(root, project)) {
     const from = path.join(root, rel);
     const to = path.join(wtPath, rel);
     if (existsSync(from) && !existsSync(to)) {

@@ -12,6 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean } from '../../core/git.mjs';
+import { integrationBranch } from '../../core/project.mjs';
 import { validateContract } from '../../core/validate.mjs';
 import { findClaude, runSterile } from '../../adapters/claude-code/sterile.mjs';
 import { dataPath } from '../../collector/lib/paths.mjs';
@@ -123,7 +124,7 @@ export function reviewPlan(env, { taskId, count }) {
   if (task.status === 'ended') throw ruleError(`task ${taskId} has ended`);
   const project = findProject(loadConfig(env), task.project_id);
   if (!project) throw usageError(`project ${task.project_id} is not registered`);
-  const integration = project.integration_branch ?? 'dev';
+  const integration = integrationBranch(project.root, project);
   const marker = readWorktreeMarker(env, project.id, taskId);
   if (!marker || marker.merged) throw ruleError(`task ${taskId} has no worktree; reviewer agents review the task branch before it is merged`);
   const repo = marker.path;

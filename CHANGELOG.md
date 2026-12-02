@@ -5,6 +5,20 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### A project says who it is (R2)
+
+- New: `.asdk/project.json`, the project's own settings in its repository: its
+  id, the branch that integrates, and the untracked files a new worktree gets
+  a copy of. Any `asdk` command that runs in such a project registers it on
+  that machine, so nobody edits a file in their home folder to add a project.
+  An id is never taken from another folder.
+- The integration branch has one place. It used to be in the person's registry
+  (read by `wt`, `review` and `agent-report`) and in the gate settings (read by
+  the gate), with nothing to notice when they differed. A project without the
+  new file has the old places read, in that order.
+- The demo project has the file, and its gate settings no longer name the
+  branch.
+
 ### Gate steps that are batch files on Windows
 
 - Fixed: a gate step whose command is a batch file on Windows (`npm`, `pnpm`,

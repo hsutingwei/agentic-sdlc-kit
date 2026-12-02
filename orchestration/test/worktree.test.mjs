@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeDemoRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
 import { tryGit } from '../../core/git.mjs';
-import { registerProject, resolveProject } from '../../collector/lib/registry.mjs';
+import { ensureRegistered, loadConfig, registerProject, resolveProject } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { readEvents } from '../../collector/lib/store.mjs';
 import { endTask, loadTasks, startTask, verifyTask } from '../../collector/lib/tasks.mjs';
@@ -410,4 +410,32 @@ test('asdk wt finish with the folder in use: merged, exit 0, and task end remove
   assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001'), null);
   assert.equal(runAsdk(sb, ['wt', 'list'], { cwd: root }).stdout.trim(), 'no worktrees');
   assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => e.data.state), ['waiting', 'removed']);
+});
+
+// R2: the project's own file says which branch integrates and what a new worktree gets a copy of.
+
+test('a project that says who it is needs no registering, and its own file names the integration branch', (t) => {
+  const sb = createSandbox(t, 'wt-own-file');
+  const root = makeDemoRepo(sb, sb.join('示範 專案'));
+  git(sb, root, 'switch', '-q', '-c', 'trunk');
+  writeFileSync(path.join(root, '.asdk', 'project.json'), JSON.stringify({ schema_version: 1, id: 'demo-own', integration_branch: 'trunk', worktree_copy_files: ['local.txt'] }));
+  writeFileSync(path.join(root, '.gitignore'), `${readFileSync(path.join(root, '.gitignore'), 'utf8')}local.txt\n`);
+  git(sb, root, 'commit', '-q', '-am', 'chore: trunk integrates');
+  writeFileSync(path.join(root, 'local.txt'), 'mine\n');
+
+  assert.deepEqual(ensureRegistered(sb.env, root), { id: 'demo-own', root, added: true });
+  assert.deepEqual(loadConfig(sb.env).projects, [{ id: 'demo-own', root }], 'the registry holds where the project is, and nothing the file says');
+  startTask(sb.env, { taskId: 'DEMO-001', cwd: root, type: 'feature', risk: 'low' });
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual(wt.copied, ['local.txt']);
+  assert.equal(git(sb, wt.path, 'merge-base', 'HEAD', 'trunk').trim(), git(sb, root, 'rev-parse', 'trunk').trim());
+
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const trunkBefore = git(sb, root, 'rev-parse', 'trunk').trim();
+  const dev = git(sb, root, 'rev-parse', 'dev').trim();
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(result.merged, true);
+  assert.equal(result.gate.summary.base_sha, trunkBefore, 'the gate measures the change against trunk');
+  assert.equal(git(sb, root, 'log', '-1', '--format=%s', 'trunk').trim(), 'Merge feat/DEMO-001 (DEMO-001)');
+  assert.equal(git(sb, root, 'rev-parse', 'dev').trim(), dev, 'dev did not move');
 });

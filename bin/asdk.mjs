@@ -50,6 +50,12 @@ if (!name || name === 'help' || name === '--help' || name === '-h') {
   process.exitCode = 2;
 } else {
   const command = COMMANDS[name];
+  // A project that says who it is (.asdk/project.json) needs no registering by hand.
+  try {
+    (await import('../collector/lib/registry.mjs')).ensureRegistered(ctx.env, ctx.cwd);
+  } catch {
+    // What is wrong with the project file is said by the command that needs it, or by asdk doctor.
+  }
   try {
     const mod = await command.load();
     process.exitCode = (await mod[command.fn](rest, ctx)) ?? 0;

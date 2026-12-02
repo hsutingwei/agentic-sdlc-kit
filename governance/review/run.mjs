@@ -125,7 +125,7 @@ export function reviewPlan(env, { taskId, count }) {
   if (!project) throw usageError(`project ${task.project_id} is not registered`);
   const integration = project.integration_branch ?? 'dev';
   const marker = readWorktreeMarker(env, project.id, taskId);
-  if (!marker) throw ruleError(`task ${taskId} has no worktree; reviewer agents review the task branch before it is merged`);
+  if (!marker || marker.merged) throw ruleError(`task ${taskId} has no worktree; reviewer agents review the task branch before it is merged`);
   const repo = marker.path;
   if (!isClean(repo, env)) throw ruleError(`the worktree has uncommitted changes; commit them first, a review vouches for one commit (${repo})`);
   const sha = headSha(repo, env);

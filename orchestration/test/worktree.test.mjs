@@ -1,13 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeDemoRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
+import { tryGit } from '../../core/git.mjs';
 import { registerProject, resolveProject } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { readEvents } from '../../collector/lib/store.mjs';
-import { loadTasks, startTask, verifyTask } from '../../collector/lib/tasks.mjs';
-import { finishWorktree, newWorktree, slugify } from '../lib/worktree.mjs';
+import { endTask, loadTasks, startTask, verifyTask } from '../../collector/lib/tasks.mjs';
+import { checkTaskReport } from '../lib/report-check.mjs';
+import { finishWorktree, listWorktrees, newWorktree, slugify, sweepWorktrees } from '../lib/worktree.mjs';
 
 const LOCAL = path.join('.claude', 'settings.local.json');
 
@@ -268,4 +271,143 @@ test('asdk wt finish names the files outside the scope and how a person accepts 
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.match(merged.stdout, /2 changed file\(s\) outside the brief's scope were accepted by a human review: briefs\/extra\.json, docs\/說明 筆記\.md/);
   assert.match(merged.stdout, /merged [0-9a-f]{12} as [0-9a-f]{12}/);
+});
+
+// R1: the merge is what counts. A worktree that cannot be removed, or must not be, is left,
+// and removed later without anyone running anything again.
+
+const eventsOf = (sb, name) => readEvents(sb.env).events.filter((e) => e.event === name);
+// git cannot remove it and has touched nothing: a worktree it still knows.
+const refuses = () => ({ ok: false, stdout: '', stderr: 'in use' });
+// What git does on Windows when a session has the folder open: the files go, the folder stays, git forgets it.
+const leavesTheFolder = (extra = null) => (wtPath, { cwd, env }) => {
+  const removed = tryGit(['worktree', 'remove', wtPath], { cwd, env });
+  assert.equal(removed.ok, true, removed.stderr);
+  mkdirSync(path.join(wtPath, 'src'), { recursive: true });
+  if (extra) writeFileSync(path.join(wtPath, extra), 'mine\n');
+  return { ok: false, stdout: '', stderr: 'Permission denied' };
+};
+
+test('a worktree that cannot be removed is left: the merge counts, and a later call removes it', (t) => {
+  const { sb, root } = setup(t, 'wt-left');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+  assert.deepEqual([result.merged, result.cleanup, result.path], [true, { state: 'waiting' }, wt.path]);
+  assert.equal(git(sb, root, 'log', '-1', '--format=%s').trim(), 'Merge feat/DEMO-001 (DEMO-001)');
+  assert.equal(existsSync(wt.path), true);
+  const marker = readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001');
+  assert.deepEqual([marker.merged, marker.cleanup], [{ head_sha: result.head_sha, merge_sha: result.merge_sha }, 'waiting']);
+  assert.deepEqual(eventsOf(sb, 'wt.finish').map((e) => e.data.merge_sha), [result.merge_sha], 'the merge is on record whatever became of the folder');
+  assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => e.data), [{ state: 'waiting' }]);
+  assert.deepEqual(listWorktrees(sb.env), [], 'listing tries again, and now it can be removed');
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001'), null);
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '');
+  assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => e.data.state), ['waiting', 'removed']);
+});
+
+test('a task that is merged is not gated again, also after it has ended', (t) => {
+  const { sb } = setup(t, 'wt-again');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const first = finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+  const gates = () => loadTasks(sb.env).get('DEMO-001').gate_runs.length;
+  assert.equal(gates(), 1);
+
+  const still = finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+  assert.deepEqual([still.already, still.merged, still.head_sha, still.merge_sha, still.cleanup], [true, true, first.head_sha, first.merge_sha, { state: 'waiting' }]);
+  assert.equal(eventsOf(sb, 'wt.cleanup').length, 1, 'the same state is not recorded twice');
+
+  endTask(sb.env, { taskId: 'DEMO-001', outcome: 'accepted', completedBy: 'ai' });
+  const done = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual([done.already, done.cleanup], [true, { state: 'removed' }]);
+  assert.equal(gates(), 1);
+  assert.equal(eventsOf(sb, 'wt.finish').length, 1);
+  assert.throws(() => finishWorktree(sb.env, { taskId: 'DEMO-001' }), /has ended/);
+});
+
+test('the empty folder git leaves is removed; a folder with a file in it never is', (t) => {
+  const { sb, root } = setup(t, 'wt-empty');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const empty = finishWorktree(sb.env, { taskId: 'DEMO-001', remove: leavesTheFolder() });
+  assert.deepEqual(empty.cleanup, { state: 'removed' });
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001'), null);
+
+  startTask(sb.env, { taskId: 'DEMO-002', cwd: root, type: 'feature', risk: 'low' });
+  const second = newWorktree(sb.env, { taskId: 'DEMO-002' });
+  commitIn(sb, second.path, 'src/more.mjs', 'export const more = 2;\n');
+  const kept = finishWorktree(sb.env, { taskId: 'DEMO-002', remove: leavesTheFolder('notes.txt') });
+  assert.deepEqual(kept.cleanup, { state: 'kept', detail: 'files that are not of the merged commit' });
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '', 'git had let go of the worktree, so the branch went');
+  for (let i = 0; i < 2; i++) assert.deepEqual(sweepWorktrees(sb.env).map((w) => [w.task_id, w.state]), [['DEMO-002', 'kept']]);
+  assert.equal(readFileSync(path.join(second.path, 'notes.txt'), 'utf8'), 'mine\n');
+  assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => [e.task_id, e.data.state]), [['DEMO-001', 'removed'], ['DEMO-002', 'kept']]);
+});
+
+test('what was changed in a worktree after its merge is kept, committed or not', (t) => {
+  const { sb, root } = setup(t, 'wt-changed');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+
+  writeFileSync(path.join(wt.path, 'src', 'later.mjs'), 'export const later = 3;\n');
+  assert.deepEqual(sweepWorktrees(sb.env), [{ task_id: 'DEMO-001', project_id: 'demo-api', state: 'kept', detail: 'changes that are not committed' }]);
+  git(sb, wt.path, 'add', '.');
+  git(sb, wt.path, 'commit', '-q', '-m', 'feat: later');
+  const [listed] = listWorktrees(sb.env);
+  assert.deepEqual([listed.state, listed.detail, listed.branch, listed.path], ['kept', 'commits made after the merge', 'feat/DEMO-001', wt.path]);
+  assert.equal(existsSync(path.join(wt.path, 'src', 'later.mjs')), true);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*', '--format=%(refname:short)').trim(), 'feat/DEMO-001', 'the branch has a commit dev does not');
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001').cleanup, 'kept');
+});
+
+test('wt new sweeps on its way, for its own project; a report is not checked against a merged task', (t) => {
+  const { sb, root } = setup(t, 'wt-sweep');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+  assert.throws(() => checkTaskReport(sb.env, { taskId: 'DEMO-001', text: '{}' }), /is merged already/);
+
+  startTask(sb.env, { taskId: 'DEMO-002', cwd: root, type: 'feature', risk: 'low' });
+  newWorktree(sb.env, { taskId: 'DEMO-002' });
+  assert.equal(existsSync(wt.path), false);
+  assert.deepEqual(listWorktrees(sb.env).map((w) => [w.task_id, w.state]), [['DEMO-002', 'open']]);
+});
+
+test('asdk wt finish with the folder in use: merged, exit 0, and task end removes it once it is free', { skip: process.platform !== 'win32' && 'a folder in use can be removed on POSIX' }, async (t) => {
+  const { sb, root } = setup(t, 'wt-in-use');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  // A process whose working folder is the worktree, as a session left open has.
+  const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { cwd: wt.path, stdio: 'ignore' });
+  t.after(() => holder.kill());
+  await new Promise((resolve) => holder.once('spawn', resolve));
+
+  const finish = runAsdk(sb, ['wt', 'finish', 'DEMO-001'], { cwd: root });
+  assert.equal(finish.status, 0, finish.stderr);
+  const lines = finish.stdout.trim().split('\n').slice(-3);
+  assert.match(lines[0], /^merged [0-9a-f]{12} as [0-9a-f]{12}$/);
+  assert.equal(lines[1], `the worktree is still in use and was left (${wt.path})`);
+  assert.equal(lines[2], 'It is removed at the next wt new, wt list or task end. Nothing has to be run again.');
+  assert.match(git(sb, root, 'log', '-1', '--format=%s'), /^Merge feat\/DEMO-001/);
+
+  const again = runAsdk(sb, ['wt', 'finish', 'DEMO-001'], { cwd: root });
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /^DEMO-001 is merged already: [0-9a-f]{12} as [0-9a-f]{12}\n/);
+  const list = runAsdk(sb, ['wt', 'list'], { cwd: root });
+  assert.match(list.stdout, /^demo-api {2}DEMO-001 {2}merged, waiting to be removed {2}feat\/DEMO-001 {2}/);
+
+  const gone = new Promise((resolve) => holder.once('exit', resolve));
+  holder.kill();
+  await gone;
+  const end = runAsdk(sb, ['task', 'end', 'DEMO-001', '--outcome', 'accepted', '--completed-by', 'ai'], { cwd: root });
+  assert.equal(end.status, 0, end.stderr);
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001'), null);
+  assert.equal(runAsdk(sb, ['wt', 'list'], { cwd: root }).stdout.trim(), 'no worktrees');
+  assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => e.data.state), ['waiting', 'removed']);
 });

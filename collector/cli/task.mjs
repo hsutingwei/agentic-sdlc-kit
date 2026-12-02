@@ -129,6 +129,12 @@ export async function runTask(argv, { env, cwd, out, err }) {
       const e = endTask(env, { taskId: taskId(positionals, u), outcome: requireOption(values, 'outcome', u), completedBy: values['completed-by'] });
       out(`ended ${e.task_id}: ${e.data.outcome}`);
       await harvestAfterEnd(env, e.task_id, { out, err });
+      // What is left of merged worktrees is removed on the way, when it can be.
+      try {
+        (await import('../../orchestration/lib/worktree.mjs')).sweepWorktrees(env);
+      } catch {
+        // Ending a task does not depend on it.
+      }
       return 0;
     }
     case 'list': {

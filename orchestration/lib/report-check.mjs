@@ -210,6 +210,7 @@ export function checkTaskReport(env, { taskId, text, record = true, now }) {
   const project = findProject(loadConfig(env), task.project_id);
   if (!project) throw usageError(`project ${task.project_id} is not registered`);
   const marker = readWorktreeMarker(env, project.id, taskId);
+  if (marker?.merged) throw ruleError(`task ${taskId} is merged already; a report is checked against the task branch before the merge`);
   if (!marker || !existsSync(marker.path)) throw ruleError(`task ${taskId} has no worktree`);
 
   const integration = project.integration_branch ?? 'dev';

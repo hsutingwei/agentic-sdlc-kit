@@ -2,7 +2,7 @@
 // A worktree marker tells the hook which task a worktree belongs to without
 // reading the whole event log on every hook call.
 
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { dataPath } from './paths.mjs';
 
@@ -24,6 +24,22 @@ export function readWorktreeMarker(env, projectId, slot) {
   } catch {
     return null;
   }
+}
+
+/** Every marker there is, in the order of their file names. A damaged one is left out. */
+export function listWorktreeMarkers(env) {
+  const dir = dataPath(env, 'state', 'worktrees');
+  if (!existsSync(dir)) return [];
+  const markers = [];
+  for (const name of readdirSync(dir).sort()) {
+    if (!name.endsWith('.json')) continue;
+    try {
+      markers.push(JSON.parse(readFileSync(path.join(dir, name), 'utf8')));
+    } catch {
+      // Not a worktree anyone can be told about.
+    }
+  }
+  return markers;
 }
 
 export function removeWorktreeMarker(env, projectId, slot) {

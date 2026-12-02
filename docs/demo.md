@@ -128,6 +128,10 @@ asdk wt finish DEMO-001
 ```
 
 The second `wt finish` gates the same commit again and merges it with `--no-ff`.
+If Claude Code is still open in the worktree (step 4), Windows does not let the
+folder be removed: `wt finish` says that the change is merged and the worktree
+was left, and ends well. The folder is removed at the next `wt new`, `wt list`
+or `task end`; `asdk wt list` shows what is there.
 A reviewer agent can record the review instead (`--executor agent`); reviewer
 agents come in a later phase.
 

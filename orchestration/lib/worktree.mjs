@@ -3,18 +3,25 @@
 //   wt new     create <worktree root>/<project>/<TASK-ID> on a new task branch
 //   wt finish  rebase onto the latest integration branch, run the gate there,
 //              merge with --no-ff, remove the worktree and the branch
+//   wt list    the worktrees there are, and what is left of the merged ones
 //
 // The gate runs on the rebased commit, and the merge only happens while the
 // integration branch is still an ancestor of that commit, so the merged tree is
 // exactly the tree the gate verified. A change that leaves the scope of the task's
 // brief is not merged either, until a person has accepted that commit.
+//
+// The merge is what `wt finish` is for; removing the worktree is tidying up. A
+// worktree that a session still has open cannot be removed on Windows, and one
+// that got changes of its own after the merge must not be. Both are left, the
+// command still ends well, and the worktree is removed later without anyone
+// running anything again: at the next `wt new`, `wt list` or `task end`.
 
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean, tryGit } from '../../core/git.mjs';
 import { findProject, loadConfig, worktreeRoot } from '../../collector/lib/registry.mjs';
-import { readWorktreeMarker, removeWorktreeMarker, writeWorktreeMarker } from '../../collector/lib/state.mjs';
+import { listWorktreeMarkers, readWorktreeMarker, removeWorktreeMarker, writeWorktreeMarker } from '../../collector/lib/state.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
 import { loadTaskRecords } from '../../collector/lib/tasks.mjs';
 import { readBrief } from '../../governance/gate/brief.mjs';
@@ -48,6 +55,108 @@ function projectOf(env, task) {
   return { config, project, integration: project.integration_branch ?? 'dev' };
 }
 
+/** How a worktree is removed. A test puts another in its place, since a folder in use can be removed on POSIX. */
+const gitRemove = (wtPath, { cwd, env }) => tryGit(['worktree', 'remove', wtPath], { cwd, env });
+
+/** Removes a folder that holds no file, with the empty folders in it. True when it is gone. */
+function removeIfEmpty(dir) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return !existsSync(dir);
+  }
+  let empty = true;
+  // A link is not followed: what it points at is not this worktree's to remove.
+  for (const entry of entries) if (!entry.isDirectory() || !removeIfEmpty(path.join(dir, entry.name))) empty = false;
+  if (!empty) return false;
+  try {
+    rmdirSync(dir);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Removes the worktree and the branch of a merged task, when nothing is lost by it.
+ *
+ *   removed   the folder and the branch are gone
+ *   waiting   the folder could not be removed (a session has it open); nothing of the task is in it
+ *   kept      the folder has something the merge does not have, and is not touched
+ *
+ * git removes the files of a worktree before the folder, so a folder in use is left
+ * empty and git no longer knows it: only an empty folder is ever removed here.
+ *
+ * @returns {{ state: 'removed' | 'waiting' | 'kept', detail?: string }}
+ */
+function cleanUp(env, { root, marker, remove = gitRemove }) {
+  const { path: wtPath, branch } = marker;
+  if (existsSync(path.join(wtPath, '.git'))) {
+    const status = tryGit(['status', '--porcelain'], { cwd: wtPath, env });
+    if (!status.ok) return { state: 'kept', detail: 'git cannot read the folder' };
+    if (status.stdout.trim() !== '') return { state: 'kept', detail: 'changes that are not committed' };
+    if (headSha(wtPath, env) !== marker.merged.head_sha) return { state: 'kept', detail: 'commits made after the merge' };
+    remove(wtPath, { cwd: root, env });
+    if (existsSync(path.join(wtPath, '.git'))) return { state: 'waiting' };
+  }
+  // git has let go of the worktree, so the branch can go, whatever is left of the folder.
+  tryGit(['worktree', 'prune'], { cwd: root, env });
+  tryGit(['branch', '-q', '-d', branch], { cwd: root, env });
+  if (existsSync(wtPath) && !removeIfEmpty(wtPath)) {
+    const files = readdirSync(wtPath, { recursive: true, withFileTypes: true }).some((entry) => !entry.isDirectory());
+    return files ? { state: 'kept', detail: 'files that are not of the merged commit' } : { state: 'waiting' };
+  }
+  return { state: 'removed' };
+}
+
+/** Tidies up after a merge, keeps the marker to what is so, and records what became of the worktree when that is news. */
+function settle(env, { root, marker, remove, now }) {
+  const cleanup = cleanUp(env, { root, marker, remove });
+  if (cleanup.state === 'removed') removeWorktreeMarker(env, marker.project_id, marker.slot);
+  else if (marker.cleanup !== cleanup.state) writeWorktreeMarker(env, { ...marker, cleanup: cleanup.state });
+  if (marker.cleanup !== cleanup.state) {
+    appendEvent(env, makeEvent({ source: 'orchestrator', event: 'wt.cleanup', project_id: marker.project_id, task_id: marker.task_id, worktree: marker.slot, data: { state: cleanup.state } }, now));
+  }
+  return cleanup;
+}
+
+/**
+ * Tries again to remove the worktrees of merged tasks that were left. Says nothing and
+ * never fails: it runs on the way to something else.
+ * @returns {Array<{ task_id: string, project_id: string, state: string, detail?: string }>}
+ */
+export function sweepWorktrees(env, { projectId = null, now } = {}) {
+  const swept = [];
+  let config = null;
+  for (const marker of listWorktreeMarkers(env)) {
+    if (!marker.merged || (projectId && marker.project_id !== projectId)) continue;
+    try {
+      config ??= loadConfig(env);
+      const project = findProject(config, marker.project_id);
+      if (!project) continue;
+      swept.push({ task_id: marker.task_id, project_id: marker.project_id, ...settle(env, { root: project.root, marker, now }) });
+    } catch {
+      // The next sweep tries again.
+    }
+  }
+  return swept;
+}
+
+/**
+ * The worktrees there are, after one more try to remove what is left of the merged ones.
+ * @returns {Array<{ task_id: string, project_id: string, branch: string, path: string, state: 'open' | 'waiting' | 'kept', detail?: string }>}
+ */
+export function listWorktrees(env, { projectId = null, now } = {}) {
+  const left = new Map(sweepWorktrees(env, { projectId, now }).map((s) => [`${s.project_id}/${s.task_id}`, s]));
+  return listWorktreeMarkers(env)
+    .filter((m) => !projectId || m.project_id === projectId)
+    .map((m) => {
+      const settled = left.get(`${m.project_id}/${m.task_id}`);
+      return { task_id: m.task_id, project_id: m.project_id, branch: m.branch, path: m.path, state: m.merged ? (settled?.state ?? m.cleanup) : 'open', ...(settled?.detail ? { detail: settled.detail } : {}) };
+    });
+}
+
 export function slugify(text) {
   return String(text ?? '')
     .toLowerCase()
@@ -60,6 +169,7 @@ export function slugify(text) {
 export function newWorktree(env, { taskId, slug, now }) {
   const task = activeTask(env, taskId);
   const { config, project, integration } = projectOf(env, task);
+  sweepWorktrees(env, { projectId: project.id, now });
   if (readWorktreeMarker(env, project.id, taskId)) throw ruleError(`task ${taskId} already has a worktree`);
 
   const root = project.root;
@@ -118,13 +228,23 @@ export function newWorktree(env, { taskId, slug, now }) {
  * file must be inside its scope, or a person must have accepted that exact commit.
  * A task without a brief there has no scope to check (`scope: null`).
  *
- * @returns {{ merged: boolean, reason?: 'gate' | 'scope' | 'reviews', gate: object, risk: object, rule: object | null,
- *             scope: object | null, scope_accepted?: boolean, reviews?: object, head_sha?: string, merge_sha?: string }}
+ * After the merge the worktree and the branch are removed when that loses nothing
+ * (`cleanup`); a task that is merged already is not gated again (`already`), whether
+ * it has ended or not.
+ *
+ * @returns {{ merged: boolean, already?: boolean, reason?: 'gate' | 'scope' | 'reviews', gate?: object, risk?: object, rule?: object | null,
+ *             scope?: object | null, scope_accepted?: boolean, reviews?: object, head_sha?: string, merge_sha?: string,
+ *             cleanup?: { state: 'removed' | 'waiting' | 'kept', detail?: string }, path?: string }}
  */
-export function finishWorktree(env, { taskId, gate: requested, now }) {
-  const task = activeTask(env, taskId);
-  const { project, integration } = projectOf(env, task);
+export function finishWorktree(env, { taskId, gate: requested, now, remove }) {
+  const record = loadTaskRecords(env).get(taskId);
+  if (!record) throw ruleError(`task ${taskId} has not been started`);
+  const { project, integration } = projectOf(env, record);
   const marker = readWorktreeMarker(env, project.id, taskId);
+  if (marker?.merged) {
+    return { merged: true, already: true, ...marker.merged, path: marker.path, cleanup: settle(env, { root: project.root, marker, remove, now }) };
+  }
+  const task = activeTask(env, taskId);
   if (!marker || !existsSync(marker.path)) throw ruleError(`task ${taskId} has no worktree`);
   const { path: wtPath, branch } = marker;
   const root = project.root;
@@ -184,9 +304,9 @@ export function finishWorktree(env, { taskId, gate: requested, now }) {
   }
   const mergeSha = headSha(root, env);
 
-  git(['worktree', 'remove', wtPath], { cwd: root, env });
-  git(['branch', '-q', '-d', branch], { cwd: root, env });
-  removeWorktreeMarker(env, project.id, taskId);
+  // The merge is recorded before anything is tidied up: what follows may not succeed.
+  const mergedMarker = { ...marker, merged: { head_sha: verified, merge_sha: mergeSha } };
+  writeWorktreeMarker(env, mergedMarker);
   appendEvent(
     env,
     makeEvent(
@@ -201,5 +321,5 @@ export function finishWorktree(env, { taskId, gate: requested, now }) {
       now,
     ),
   );
-  return { merged: true, ...outcome, merge_sha: mergeSha };
+  return { merged: true, ...outcome, merge_sha: mergeSha, path: wtPath, cleanup: settle(env, { root, marker: mergedMarker, remove, now }) };
 }

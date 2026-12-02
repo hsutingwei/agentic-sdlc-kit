@@ -5,6 +5,22 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### `wt finish` when the worktree cannot be removed (R1)
+
+- Fixed: with a process still in the worktree (on Windows, a session left
+  open), `wt finish` merged the change and then ended with an error, wrote no
+  `wt.finish` event, and failed for another reason when run again. The merge
+  is now recorded before anything is tidied up, and the command ends with
+  exit 0.
+- A worktree that cannot be removed is left and removed at the next `wt new`,
+  `wt list` or `task end`. One that has changes of its own after the merge
+  (not committed, or committed) is kept. Only a folder with no file in it is
+  ever removed.
+- `wt finish` on a task that is merged already says so, gates nothing, and
+  works after the task has ended.
+- New: `asdk wt list [--json]`, and the event `wt.cleanup` with the state
+  `removed`, `waiting` or `kept`, written when the state changes.
+
 ### Roadmap
 
 - P7b to P7d are dropped for R1 to R7: a fix for `wt finish`, `asdk init` and

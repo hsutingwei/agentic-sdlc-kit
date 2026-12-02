@@ -97,6 +97,7 @@ To make the same flow with Claude Code as the agent, follow
 | be reviewed by a reviewer that guesses | runs a reviewer agent on the exact commit; a finding to act on counts once the reproduction it gives has been run | `asdk review` |
 | repeat a mistake | turns the mistake into a rule that the gate checks | `asdk rules` |
 | use the most expensive model for everything | picks model and effort by plan, risk and role | `asdk profile` |
+| need a day of copying before it can start in a new project | one command writes the settings, the rules and the hooks, adding to what is there and overwriting nothing; another says where the project no longer agrees with itself | `asdk init`, `asdk doctor` |
 | cost more than anyone knows | records tokens by model and a person's minutes, with a data-quality grade on every number | `asdk usage`, `asdk report` |
 
 ## What was measured
@@ -136,8 +137,36 @@ remaining quota, and a pool of worktrees for tasks in parallel
 ## Use it with Claude Code
 
 `asdk` below is `node <kit>/bin/asdk.mjs`; `npm link` in the kit's checkout puts
-an `asdk` command on your PATH instead. The walk-through of one task, from the
-brief to the scorecard, is [docs/demo.md](docs/demo.md):
+an `asdk` command on your PATH instead.
+
+### Make a project of your own ready
+
+```sh
+cd ~/work/my-app
+asdk init --dry-run     # what it would write, and what it would leave
+asdk init               # writes it
+asdk doctor             # does the project agree with itself?
+```
+
+`asdk init` writes the project's settings into the project (`.asdk/`), the rules
+its agents read, the deny rules, and the hooks that record this clone. It takes
+what it can tell for certain (the scripts `package.json` declares, the lock
+file, the branches) and guesses nothing: what is left for you is printed as a
+numbered list. It adds and never overwrites. A rules file you have keeps every
+byte and gets one marked block; settings you have get the deny rules they
+lack; gates of your own are left alone, and init says what it did not do
+because of it. `--level record` writes only what is needed to record tasks; the
+gates can be added later. It reads Node projects so far
+([ADR-0011](docs/adr/0011-init-and-doctor.md)).
+
+`asdk doctor` checks ten things and mends three with `--fix`: among them that
+the facts in the agent rules are what the settings say, that every gate step
+can be started, and that no task was left open or merged without an end.
+
+### One task on the demo project
+
+The walk-through of one task, from the brief to the scorecard, is
+[docs/demo.md](docs/demo.md):
 
 ```sh
 node tools/demo-setup.mjs ~/work/demo-api

@@ -49,7 +49,8 @@ export function referencedPaths(text) {
 
 export function referencesCheck({ cwd, env }) {
   const files = trackedFiles(cwd, env);
-  const docs = files.filter((f) => AGENT_DOCS.some((g) => matchesGlob(f, g)));
+  // A file that is in git and no longer in the folder (deleted, not yet committed) names no path.
+  const docs = files.filter((f) => AGENT_DOCS.some((g) => matchesGlob(f, g)) && existsSync(path.join(cwd, f)));
   const missing = [];
   let count = 0;
   for (const doc of docs) {

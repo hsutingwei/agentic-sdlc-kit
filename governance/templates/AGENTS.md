@@ -16,6 +16,20 @@ interactive session or as a sub-agent. Project-specific notes are at the end.
 - Never weaken a check to make it pass: do not edit gates, risk rules,
   permissions or tests written for an acceptance criterion unless the task says so.
 
+## Tasks
+
+Work that changes files belongs to a task, so that what was done, checked and
+accepted can be told apart afterwards.
+
+- **Interactive session:** before you change files, run `asdk task list`. If no
+  open task covers what you were asked to do, ask the human for a task id, a type
+  and a risk, and start it with `asdk task start`. A question, or reading code,
+  needs no task.
+- **Sub-agent with a task brief:** the task is the one the brief names. Do not
+  start another.
+- Do not end a task. `asdk task end` is the human's step, after they have
+  accepted the result.
+
 ## Plan before editing
 
 - **Interactive session:** before changing files, list what you will change
@@ -32,14 +46,11 @@ The effective risk is the higher of the risk the task declared and the minimum
 that the changed paths call for (`.asdk/risk-paths.json`). It is never lowered.
 Every verdict counts only for the exact commit that is merged.
 
-| Effective risk | Required before merging into the integration branch |
-|---|---|
-| low | G1 passes |
-| medium | G2 passes, plus one independent review |
-| high, critical | G2 passes, plus a review by an agent and a review by a human |
-
-`.asdk/gates.json` (`merge_policy`) is the authority; this table explains it.
-Acceptance is always recorded by a human.
+What a change needs before it is merged into the integration branch, by its
+effective risk, is in the project facts below (the lines that begin with
+`merge`): which gate has to pass, and how many reviews by an agent or a person.
+`.asdk/gates.json` (`merge_policy`) is the authority. Acceptance is always
+recorded by a human.
 
 ## Reporting
 
@@ -59,7 +70,13 @@ commit you stopped at, the files you changed, one entry per acceptance criterion
 - Evidence is output you saw (a test summary, a response body), not "it should work".
 - Say what you did not do or could not verify.
 
+<!-- asdk:facts:start -->
+## Project facts
+
+Written by `asdk init` from the settings of the project.
+<!-- asdk:facts:end -->
+
 ## Project notes
 
-<!-- Replace with what an agent must know about this project: how to run it,
-     where the tests are, which gates exist, what is out of bounds. -->
+<!-- Replace with what an agent must know about this project and the settings
+     do not say: how to run it, where the tests are, what is easy to get wrong. -->

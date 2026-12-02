@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadSchema, validateContract } from '../core/validate.mjs';
 import { referencedPaths } from '../governance/gate/checks.mjs';
+import { factsFrom, findFacts, renderFacts, settingsOf, withFacts } from '../governance/init/facts.mjs';
 import { checkReport } from '../orchestration/lib/report-check.mjs';
 import { findReport } from '../orchestration/lib/report-text.mjs';
 import { createSandbox, runNode } from './helpers/sandbox.mjs';
@@ -43,11 +44,29 @@ test('the implementer agent is read-limited to the tools it needs', () => {
 test('demo-api carries the governance templates, with only the project notes filled in', () => {
   const TEMPLATES = path.join(DEMO, '..', '..', 'governance', 'templates');
   const read = (...p) => readFileSync(path.join(...p), 'utf8').replace(/\r\n/g, '\n');
-  const shared = (text) => text.slice(0, text.indexOf('## Project notes'));
+  // The facts are the project's own; every other line above the notes is the template's.
+  const shared = (text) => {
+    const rules = withFacts(text, '');
+    return rules.slice(0, rules.indexOf('## Project notes'));
+  };
   assert.equal(shared(read(DEMO, 'AGENTS.md')), shared(read(TEMPLATES, 'AGENTS.md')));
+  assert.match(shared(read(TEMPLATES, 'AGENTS.md')), /## Tasks/);
   assert.doesNotMatch(read(DEMO, 'AGENTS.md'), /<!-- Replace with/);
   assert.equal(read(DEMO, 'CLAUDE.md'), '@AGENTS.md\n');
   assert.deepEqual(JSON.parse(read(DEMO, '.claude', 'settings.json')), JSON.parse(read(TEMPLATES, 'settings.json')));
+});
+
+test('the project facts in the demo are what its settings say, and say nothing twice', () => {
+  const text = readFileSync(path.join(DEMO, 'AGENTS.md'), 'utf8');
+  const at = findFacts(text);
+  assert.equal(text.slice(at.from, at.to), renderFacts(settingsOf(DEMO)), 'run "asdk doctor --fix" in a copy of the demo, or write the facts again');
+  const facts = factsFrom(settingsOf(DEMO));
+  assert.deepEqual(facts.slice(0, 3).map((line) => line.split(/ {2,}/)[0]), ['project', 'integration', 'gate G1']);
+  assert.ok(facts.some((line) => /^merge medium +gate G2, as many reviews by an agent or a person as the task's profile sets/.test(line)));
+  assert.ok(facts.some((line) => /^risk high +\.asdk\/\*\*, /.test(line)));
+  // What the settings say is not said again by hand below the facts.
+  const notes = text.slice(at.to);
+  for (const said of ['G1', 'G2', 'medium', 'src/server.mjs']) assert.equal(notes.includes(said), false, `the notes say "${said}" again`);
 });
 
 test('demo-api carries the verify skill template unchanged', () => {

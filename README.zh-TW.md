@@ -93,6 +93,7 @@ npm run demo
 | 被一個用猜的 reviewer 審查 | 在同一個 commit 上跑 reviewer agent；要處理的發現，得先把它給的重現步驟實際跑過才算數 | `asdk review` |
 | 重複犯同樣的錯 | 把錯誤變成 gate 會檢查的規則 | `asdk rules` |
 | 什麼都用最貴的模型 | 依訂閱方案、風險和角色選模型與思考強度 | `asdk profile` |
+| 要先花一天複製貼上才能在新專案開工 | 一行指令寫好設定、守則和 hooks，在原有的東西上新增、不覆蓋；另一行指出專案哪裡和自己對不上 | `asdk init`、`asdk doctor` |
 | 花了多少沒人知道 | 記錄各模型的 token 和人花的分鐘數，每個數字都標明資料品質 | `asdk usage`、`asdk report` |
 
 ## 量到了什麼
@@ -127,7 +128,31 @@ npm run demo
 ## 搭配 Claude Code 使用
 
 下面的 `asdk` 是 `node <kit>/bin/asdk.mjs`；在套件的資料夾執行 `npm link` 可以直接得到
-`asdk` 指令。一個任務從簡報到計分表的完整步驟在 [docs/demo.md](docs/demo.md)：
+`asdk` 指令。
+
+### 讓你自己的專案就緒
+
+```sh
+cd ~/work/my-app
+asdk init --dry-run     # 會寫什麼、會留下什麼
+asdk init               # 實際寫入
+asdk doctor             # 這個專案和自己對得上嗎？
+```
+
+`asdk init` 會把專案的設定寫進專案裡（`.asdk/`），加上 agent 讀的守則、禁止清單，以及
+記錄這個 clone 的 hooks。它只採用能確定的東西（`package.json` 宣告的指令、鎖定檔、
+現有的分支），不用猜的；剩下要你決定的事會列成一張編號清單。它只新增、不覆蓋：你原有
+的守則檔一個位元組都不動，只多一個有標記的區塊；原有的權限設定只補上缺少的禁止項目；
+你自己的關卡設定不會被碰，並且會寫明因此沒做什麼。`--level record` 只寫記錄任務需要的
+部分，關卡可以之後再加。目前只讀得懂 Node 專案
+（[ADR-0011](docs/adr/0011-init-and-doctor.md)）。
+
+`asdk doctor` 檢查十件事，其中三件可以用 `--fix` 自動修。例如：守則裡的專案事實是不是
+設定說的那樣、每個關卡步驟是不是啟動得了、有沒有任務開著沒結束或合併了沒收尾。
+
+### 在示範專案上跑一個任務
+
+一個任務從簡報到計分表的完整步驟在 [docs/demo.md](docs/demo.md)：
 
 ```sh
 node tools/demo-setup.mjs ~/work/demo-api

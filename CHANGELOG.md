@@ -5,6 +5,34 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### One command makes a project ready (R2)
+
+- New: `asdk init [--id <id>] [--integration <branch>] [--level record|gate]
+  [--no-hooks] [--dry-run] [--json]`. It writes the project file, gates, risk
+  paths, an empty rules file, the deny rules, the rules for agents and the line
+  that makes Claude Code read them, and installs the hooks for the clone. It
+  takes what `package.json`, the lock file and the branches say, and lists what
+  is left for the person. It adds and never overwrites: a rules file that is
+  there gets one marked block in its own line ends, settings get the deny rules
+  they lack with every other byte in place, and gates or risk paths of the
+  project's own are left, with a line that says what was not done. A second
+  run writes nothing ([ADR-0011](docs/adr/0011-init-and-doctor.md)).
+- New: `asdk doctor [--fix] [--json]`, ten checks of whether a project agrees
+  with itself. `--fix` mends the registration, the project facts and missing
+  deny rules.
+- The facts of a project in its agent rules (branch, gate steps, what each risk
+  needs, risk paths) are written from its settings between two markers. The
+  template's table of the merge policy is gone; the section points at the
+  facts. The demo's notes no longer repeat its settings.
+- The agent rules template has a section "Tasks": an agent in a session looks
+  for an open task before it changes files and asks for one to be started.
+  This text has not been tried with a real agent.
+- A task can have a `lint` or a `static` check, so that the gate of a project
+  without tests records what it ran. A task record knows when its change was
+  merged (`merged_at`).
+- Fixed: the check of paths named in agent instructions failed on a rules file
+  that git has and the folder no longer has.
+
 ### A project says who it is (R2)
 
 - New: `.asdk/project.json`, the project's own settings in its repository: its

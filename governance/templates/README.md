@@ -1,6 +1,8 @@
 # Governance templates
 
-Copy these into a project and fill in the project notes.
+`asdk init` puts these into a project, adding to what the project has and
+overwriting nothing ([ADR-0011](../../docs/adr/0011-init-and-doctor.md)). They
+can also be copied by hand; then fill in the project notes.
 
 | File | Goes to | Purpose |
 |---|---|---|

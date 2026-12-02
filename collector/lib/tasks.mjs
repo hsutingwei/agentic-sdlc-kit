@@ -16,7 +16,9 @@ import { appendEvent, MANUAL_STREAM, makeEvent, readEvents } from './store.mjs';
 
 export const TASK_TYPES = ['bugfix', 'feature', 'refactor', 'test', 'docs', 'config', 'investigation'];
 export const RISKS = ['low', 'medium', 'high', 'critical'];
-export const CHECKS = ['build', 'unit', 'integration', 'ui', 'review', 'acceptance'];
+// `lint` and `static` are what a gate checks in a project that has no tests yet:
+// its run is then a check of the task like any other, and counts for the first pass.
+export const CHECKS = ['build', 'unit', 'integration', 'ui', 'review', 'acceptance', 'lint', 'static'];
 export const RESULTS = ['pass', 'fail', 'error'];
 // agent: a reviewer or verifier agent. Its verdict is recorded, never trusted alone for acceptance.
 export const EXECUTORS = ['script', 'agent', 'human'];
@@ -124,6 +126,9 @@ export function deriveTasks(events) {
       case 'wt.new':
         t.branch = d.branch;
         t.worktree = e.worktree;
+        break;
+      case 'wt.finish':
+        t.merged_at = e.ts;
         break;
       case 'gate.run':
         t.gate_runs.push({ ts: e.ts, gate: d.gate, result: d.result, sha: d.head_sha });

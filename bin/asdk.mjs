@@ -5,6 +5,8 @@
 import { AsdkError } from '../core/errors.mjs';
 
 const COMMANDS = {
+  init: { load: () => import('../governance/init/cli.mjs'), fn: 'runInit', help: 'make a project ready: settings, rules, gates, hooks' },
+  doctor: { load: () => import('../governance/init/cli.mjs'), fn: 'runDoctorCommand', help: 'check that a project agrees with itself' },
   project: { load: () => import('../collector/cli/project.mjs'), fn: 'runProject', help: 'register and list projects' },
   resolve: { load: () => import('../collector/cli/project.mjs'), fn: 'runResolve', help: 'show which project a path belongs to' },
   session: { load: () => import('../collector/cli/session.mjs'), fn: 'runSession', help: 'list sessions and override their project' },

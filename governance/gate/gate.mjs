@@ -9,6 +9,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { startable } from '../../core/command.mjs';
 import { usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean, repoInfo, tryGit } from '../../core/git.mjs';
 import { validateContract } from '../../core/validate.mjs';
@@ -106,13 +107,17 @@ function runStep(step, { cwd, env }) {
     return { result: r.status === 0 ? 'pass' : 'fail', exit_code: r.status, output: r.output };
   }
   const [cmd, ...args] = step.run;
-  const r = spawnSync(cmd === 'node' ? process.execPath : cmd, args, {
+  // No shell reads the step: on Windows a batch file (npm, pnpm, yarn) is given to cmd.exe as one command.
+  const start = startable(cmd, args, { cwd, env });
+  if (start.error) return { result: 'error', exit_code: null, output: `could not run ${cmd}: ${start.error}` };
+  const r = spawnSync(start.command, start.args, {
     cwd,
     env,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     timeout: step.timeout_ms ?? DEFAULT_TIMEOUT_MS,
     windowsHide: true,
+    ...start.options,
   });
   if (r.error) return { result: 'error', exit_code: null, output: `could not run ${cmd}: ${r.error.message}` };
   return { result: r.status === 0 ? 'pass' : 'fail', exit_code: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };

@@ -5,6 +5,14 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Gate steps that are batch files on Windows
+
+- Fixed: a gate step whose command is a batch file on Windows (`npm`, `pnpm`,
+  `yarn` and many other tools are) could not be started. Such a command is now
+  given to `cmd.exe` as one command line, built only from arguments in which
+  `cmd.exe` finds nothing to interpret; any other argument is refused with a
+  sentence that says what to do. Programs and POSIX are as before.
+
 ### `wt finish` when the worktree cannot be removed (R1)
 
 - Fixed: with a process still in the worktree (on Windows, a session left

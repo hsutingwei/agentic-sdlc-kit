@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeDemoRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
 import { validateContract } from '../../core/validate.mjs';
@@ -87,6 +87,24 @@ test('a command that cannot start is an error, not a failure', (t) => {
   const { summary } = runGate(sb.env, { gate: 'G1', cwd: repo });
   assert.equal(summary.result, 'error');
   assert.equal(summary.steps[0].exit_code, null);
+});
+
+test('a step whose command is a batch file runs on Windows, and an argument cmd.exe would read is refused', { skip: process.platform !== 'win32' && 'batch files are a Windows matter' }, (t) => {
+  const { sb, repo } = setup(t, 'gate-batch');
+  const tools = sb.join('工具 夾');
+  mkdirSync(tools);
+  writeFileSync(path.join(tools, 'demo-tool.cmd'), ['@echo off', 'echo ran with %1', 'if "%1"=="bad" exit /b 3', 'exit /b 0', ''].join(String.fromCharCode(13, 10)));
+  const env = { ...sb.env, PATH: `${tools};${sb.env.PATH ?? sb.env.Path}` };
+  const step = (...args) => {
+    writeGates(repo, { G1: { verifies: 'unit', steps: [{ name: 'tool', kind: 'unit', run: ['demo-tool', ...args] }] } });
+    const run = runGate(env, { gate: 'G1', cwd: repo });
+    return [run.summary.result, run.summary.steps[0].exit_code, run.outputs.tool.trim()];
+  };
+  assert.deepEqual(step('good'), ['pass', 0, 'ran with good']);
+  assert.deepEqual(step('bad'), ['fail', 3, 'ran with bad']);
+  const [result, exit, output] = step('a&b');
+  assert.deepEqual([result, exit], ['error', null]);
+  assert.match(output, /demo-tool is a batch file on Windows, and cmd\.exe would read "a&b" as more than an argument/);
 });
 
 test('gate names, runner ids and steps come from configuration', (t) => {

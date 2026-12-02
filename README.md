@@ -110,7 +110,7 @@ sizes, method and limits are in [docs/experiments.md](docs/experiments.md).
 | **Runs** | 154 in three experiments (42, 48 and 64). 153 passed their first gate, none left the scope of its brief, and every change passes its hidden tests. |
 | **Cheaper models by risk** | The `pro` profile (sonnet, and opus only for high-risk tasks) cost about 40 % of `max` (opus) per task at list price in all three experiments (median USD 0.20 against 0.54, 0.37 against 0.90, 0.40 against 0.94), with the same results on the hidden tests. |
 | **Left for a person** | With a reviewer agent and the default merge policy, a person is asked about 8 of the 42 changes of the first experiment: the high-risk ones. |
-| **Reviewer agent** | On cases with planted defects it found 15 of 15, 14 of them proven by a reproduction, and raised no false alarm on the 8 clean changes ([results](skill-regression/results/)). On the 42 changes of the first experiment, which all pass their hidden tests, it raised none either. |
+| **Reviewer agent** | On cases with planted defects it found 15 of 15, each proven by a failing test or by the kit's own scope check, and raised no false alarm on the 8 clean changes ([results](skill-regression/results/2026-11-25-scope-check-sonnet.md)). On the 42 changes of the first experiment, which all pass their hidden tests, it raised none either. |
 | **Agent reports** | 153 of 154 reports were not in the form the contract asks for. The cause was the kit's own instructions; after they were fixed, 4 of 4 were. Form aside, 1 report of 154 disagreed with its commit. |
 
 What these numbers do **not** show:

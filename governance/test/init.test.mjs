@@ -279,3 +279,21 @@ test('asdk init --dry-run shows what a run would do and writes nothing; a run th
   const second = runAsdk(sb, ['init'], { cwd: path.join(top, 'sub') });
   assert.ok(second.stdout.includes('already as init makes it') && !second.stdout.includes('for you to do'));
 });
+
+test('the READMEs show what asdk init --dry-run prints for a small Node project', (t) => {
+  const sb = createSandbox(t, 'init-readme');
+  const top = makeRepo(sb, sb.join('my-app'), {
+    'package.json': `${JSON.stringify({ name: 'my-app', type: 'module', scripts: { test: 'node --test', lint: 'eslint .' } }, null, 2)}${LF}`,
+    'src/index.mjs': `export const one = 1;${LF}`,
+  });
+  const printed = runAsdk(sb, ['init', '--dry-run'], { cwd: top });
+  assert.equal(printed.status, 0, printed.stderr);
+  const lines = printed.stdout.trimEnd().split(/\r?\n/);
+  assert.equal(lines.join(LF).includes(sb.root), false, 'nothing of this machine is printed');
+  for (const file of ['README.md', 'README.zh-TW.md']) {
+    const text = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    const shown = /<!-- init:start -->\n```text\n([\s\S]*?)\n```\n<!-- init:end -->/.exec(text);
+    assert.ok(shown, `${file} has no init block`);
+    assert.deepEqual(shown[1].split(LF), lines, `${file} does not show what "asdk init --dry-run" prints; copy its output into the block`);
+  }
+});

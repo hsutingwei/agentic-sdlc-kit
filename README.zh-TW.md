@@ -83,6 +83,12 @@ npm run demo
 ```
 <!-- demo:end -->
 
+示範裡需要人審查的那一刻，套件會替那個 commit 寫一頁：要你決定什麼、為什麼要你看、
+哪些沒被驗到，以及改動內容（高風險的檔案排最前）。
+完整的頁面有[英文和繁體中文兩個版本](examples/review-page/)。
+
+![審查者拿到的那一頁：要你決定什麼、為什麼要你看、哪些沒被驗到，以及被風險規則點到的檔案排在最前的改動內容](docs/img/review-page.jpg)
+
 想用 Claude Code 當 agent 跑同樣的流程，請照 [docs/demo.md](docs/demo.md)。
 
 ## 它做什麼
@@ -101,10 +107,24 @@ npm run demo
 | 要先花一天複製貼上才能在新專案開工 | 一行指令寫好設定、守則和 hooks，在原有的東西上新增、不覆蓋；另一行指出專案哪裡和自己對不上 | `asdk init`、`asdk doctor` |
 | 花了多少沒人知道 | 記錄各模型的 token 和人花的分鐘數，每個數字都標明資料品質 | `asdk usage`、`asdk report` |
 
+## 和你可能已經在用的工具的關係
+
+| 你已經有的 | 它做什麼 | 這個套件多做了什麼、怎麼搭配 |
+|---|---|---|
+| 技能包：給 agent 讀的工作方法 | 讓 agent 做事更嚴謹，前提是 agent 有照著做 | 從外面檢查，不管 agent 有沒有照做都成立。兩者可以一起用：第三個實驗就是在套件上載入一個技能包（pstack）跑的，互不妨礙 |
+| 伺服器上的分支保護、必要檢查、依路徑指定審查者 | push 之後決定什麼可以合併 | 同樣的決定，但更早、更近：在你的電腦上、push 之前、在 agent 工作的那個目錄上做，規則是專案裡的檔案 |
+| CI | 在伺服器上跑測試 | 關卡跑的是同一批指令；結果綁在要合併的那一個 commit 上，並且跟著任務留下來 |
+
+這些概念都不是新的。「測試過了才能合併」「改到某些路徑要多一個人審」是伺服器做了很多年
+的事。這個套件做的是把這些檢查搬到 agent 交回工作的那一刻，再加上兩項因為 agent 才需要
+的檢查（它有沒有待在任務範圍內、它的報告和它提交的是否一致），並且把發生的事記下來，
+讓它數得出來。
+
 ## 量到了什麼
 
 以下都是真的 Claude Code session，跑在示範專案的虛構任務上；判定規則在執行前就定好，
-並且用 agent 看不到的測試（「隱藏測試」）來驗。樣本數、做法和限制見
+並且用 agent 看不到的測試（「隱藏測試」）來驗。每個實驗問了什麼、發現什麼，一頁看完：
+[docs/findings.md](docs/findings.md)。所有表格、做法和限制：
 [docs/experiments.md](docs/experiments.md)。
 
 | | |
@@ -112,7 +132,7 @@ npm run demo
 | **執行次數** | 三個實驗共 154 次（42、48、64）。153 次第一次 gate 就通過，沒有一次超出簡報的範圍，所有改動都通過隱藏測試。 |
 | **依風險用便宜的模型** | `pro` 設定（用 sonnet，只有高風險任務用 opus）每個任務的定價約是 `max`（opus）的 40 %，三個實驗都是如此（中位數美元 0.20 對 0.54、0.37 對 0.90、0.40 對 0.94），隱藏測試的結果相同。 |
 | **留給人看的** | 搭配 reviewer agent 和預設的合併規則，第一個實驗的 42 個改動裡，需要問人的是 8 個：高風險的那些。 |
-| **Reviewer agent** | 在植入缺陷的案例上，15 個缺陷找到 15 個，每一個都有佐證（實際跑過會失敗的測試，或套件自己的範圍檢查），8 個乾淨的改動沒有誤報（[結果](skill-regression/results/2026-11-25-scope-check-sonnet.md)）。第一個實驗的 42 個改動都通過隱藏測試，它也沒有誤報。 |
+| **Reviewer agent** | 在植入缺陷的案例上，15 個缺陷找到 15 個，每一個都有佐證（實際跑過會失敗的測試，或套件自己的範圍檢查），8 個乾淨的改動沒有誤報（[結果](skill-regression/results/2026-11-25-scope-check-sonnet.md)）。第一個實驗的 42 個改動都通過隱藏測試，它也沒有誤報。第二個實驗裡，有一個任務的六個改動都通過隱藏測試，卻把原本能用的一種搜尋弄壞了；reviewer 沒有接受其中三個，每個都附了它自己寫、套件實際跑過並確認會失敗的測試。 |
 | **導入新專案** | 原本要九個手動步驟才能讓一個專案用上這套東西，現在一行指令就位，在專案原有的東西上新增、不覆蓋。 |
 | **Agent 的報告** | 154 份報告裡有 153 份不合契約規定的格式，原因是套件自己的指示沒寫清楚；修正後 4 份全部合格。不看格式的話，154 份裡有 1 份和它的 commit 對不上。 |
 
@@ -120,16 +140,17 @@ npm run demo
 
 - **省了多少時間。** 沒有「不用套件」的對照組，也沒有量人花的分鐘數。「每個任務的
   人力時間降到三分之一」是這個套件的設計目標，不是成果。
-- **agent 自己做錯時，套件擋得住。** 154 個改動沒有一個被隱藏測試判錯，所以這件事沒
-  機會發生。上面的示範和植入的缺陷，展示的是刻意放進去的錯誤。
+- **agent 自己做錯時，套件多常擋得住。** 沒有改動被隱藏測試判錯。唯一的一次觀察就是
+  上面那個任務：六個有問題的改動，關卡沒看出來，reviewer agent 擋下其中三個。這是一個
+  任務、一種錯誤，不是比率。示範和植入的缺陷，展示的是刻意放進去的錯誤。
 - **大型任務的情況。** 這些是同一個示範專案上的二十個小任務。
 
 ## 狀態
 
-搭配 Claude Code 可以從頭跑到尾。在 Windows 和 Linux、Node.js 22 和 24 上，由約 390 個
+搭配 Claude Code 可以從頭跑到尾。在 Windows 和 Linux、Node.js 22 和 24 上，由約 440 個
 自己的測試驗證；macOS 沒有測過。目前是 1.0 之前，指令和檔案格式還可能變動。還沒做的：
-從簡報到合併的單一指令（含一次退回）、依剩餘額度選模型、平行任務用的 worktree 池
-（[roadmap](docs/roadmap.md)）。
+把任務的每個階段串成一條流程（含一次退回）、在真實專案上使用並拿到實際的數字、
+讓關卡的步驟只在它該管的路徑有改動時才執行（[roadmap](docs/roadmap.md)）。
 
 ## 搭配 Claude Code 使用
 
@@ -144,6 +165,33 @@ asdk init --dry-run     # 會寫什麼、會留下什麼
 asdk init               # 實際寫入
 asdk doctor             # 這個專案和自己對得上嗎？
 ```
+
+第一個指令對一個小型 Node 專案印出的內容：
+
+<!-- init:start -->
+```text
+nothing was written: this is what asdk init would do
+project my-app, integrating on main (level: gate)
+found: a Node project with npm; scripts: test, lint
+
+would write
+  .asdk/project.json     who the project is
+  .gitignore             this clone's hook settings stay out of git
+  .asdk/gates.json       gates and merge policy
+  .asdk/risk-paths.json  paths that raise the risk
+  .asdk/rules.json       rules from mistakes (none yet)
+  .claude/settings.json  what an agent is not let do (deny rules)
+  AGENTS.md              rules for agents
+  CLAUDE.md              Claude Code reads the rules for agents
+
+hooks: would be installed in .claude/settings.local.json of this clone
+
+for you to do
+  1. Name the paths of this project where a mistake is costly in .asdk/risk-paths.json: changes to a database, public interfaces, deployment. The rules written are only those every project has.
+  2. Write what an agent has to know about this project under "Project notes" in AGENTS.md: how to start it, where its tests are, what is easy to get wrong.
+  3. Look at the new files, then commit them on main: the gates and the rules are read from that branch.
+```
+<!-- init:end -->
 
 `asdk init` 會把專案的設定寫進專案裡（`.asdk/`），加上 agent 讀的守則、禁止清單，以及
 記錄這個 clone 的 hooks。它只採用能確定的東西（`package.json` 宣告的指令、鎖定檔、

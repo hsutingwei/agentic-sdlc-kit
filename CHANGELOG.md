@@ -5,6 +5,19 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### The first stop: what a reader sees
+
+- New: [docs/findings.md](docs/findings.md), every experiment on one page: what
+  was asked, what was done, what was found, what is not shown.
+- README: how the kit stands to skill packs, to branch protection and to CI; a
+  picture of the page a reviewer gets; what `asdk init` prints for a small
+  project (a test holds that block against a run).
+- Corrected in the README: it said that no wrong change of an agent had come
+  up. In the second experiment six changes for one task pass their hidden tests
+  and break a search that worked; the gate did not see it, and the reviewer
+  agent did not accept three of the six, each with a test that fails. It is one
+  observation and is now said as one.
+
 ### A page for the reviewer (R4)
 
 - New: `asdk review page --task <ID> [--json]`. One page for the commit a

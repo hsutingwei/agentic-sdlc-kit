@@ -86,6 +86,13 @@ run):
 ```
 <!-- demo:end -->
 
+Where the demo asks a person to review, the kit writes one page for that commit:
+what is asked, why a person has to look, what was not checked, and the change
+with the risky file first ([the whole page, in English and in Traditional
+Chinese](examples/review-page/)).
+
+![The page a reviewer gets for a commit: what is asked, why a person, what was not checked, and the change with the file a risk rule names first](docs/img/review-page.jpg)
+
 To make the same flow with Claude Code as the agent, follow
 [docs/demo.md](docs/demo.md).
 
@@ -105,18 +112,34 @@ To make the same flow with Claude Code as the agent, follow
 | need a day of copying before it can start in a new project | one command writes the settings, the rules and the hooks, adding to what is there and overwriting nothing; another says where the project no longer agrees with itself | `asdk init`, `asdk doctor` |
 | cost more than anyone knows | records tokens by model and a person's minutes, with a data-quality grade on every number | `asdk usage`, `asdk report` |
 
+## How it stands to tools you may already use
+
+| You have | What it does | What the kit adds, and how they go together |
+|---|---|---|
+| A skill pack: working methods an agent reads | Makes an agent work more carefully, as far as the agent follows it | A check from outside that holds whether the agent followed anything or not. They go together: the third experiment ran the kit with one (pstack) loaded, and neither got in the other's way |
+| Branch protection, required checks and required reviewers by path, on the server | Decides what may be merged after a push | The same decision earlier and nearer: on your machine, before anything is pushed, on the worktree an agent worked in, with rules that are files of the project |
+| CI | Runs the tests on the server | A gate runs the same commands; its result is tied to the one commit that is merged and kept with the task |
+
+None of the ideas is new. That tests have to pass before a merge, and that a
+change to some paths needs one more reviewer, is what the server has done for
+years. The kit puts those checks at the moment an agent hands work back, adds
+two that an agent makes necessary (did it stay inside its task, and does its
+report say what it committed), and records what happened so that it can be
+counted.
+
 ## What was measured
 
 Real Claude Code sessions on fictional tasks of the demo project, with the rules
-fixed before the runs and tests the agent never sees ("hidden tests"). Sample
-sizes, method and limits are in [docs/experiments.md](docs/experiments.md).
+fixed before the runs and tests the agent never sees ("hidden tests"). One page
+of what each experiment asked and found: [docs/findings.md](docs/findings.md).
+Every table, the method and the limits: [docs/experiments.md](docs/experiments.md).
 
 | | |
 |---|---|
 | **Runs** | 154 in three experiments (42, 48 and 64). 153 passed their first gate, none left the scope of its brief, and every change passes its hidden tests. |
 | **Cheaper models by risk** | The `pro` profile (sonnet, and opus only for high-risk tasks) cost about 40 % of `max` (opus) per task at list price in all three experiments (median USD 0.20 against 0.54, 0.37 against 0.90, 0.40 against 0.94), with the same results on the hidden tests. |
 | **Left for a person** | With a reviewer agent and the default merge policy, a person is asked about 8 of the 42 changes of the first experiment: the high-risk ones. |
-| **Reviewer agent** | On cases with planted defects it found 15 of 15, each proven by a failing test or by the kit's own scope check, and raised no false alarm on the 8 clean changes ([results](skill-regression/results/2026-11-25-scope-check-sonnet.md)). On the 42 changes of the first experiment, which all pass their hidden tests, it raised none either. |
+| **Reviewer agent** | On cases with planted defects it found 15 of 15, each proven by a failing test or by the kit's own scope check, and raised no false alarm on the 8 clean changes ([results](skill-regression/results/2026-11-25-scope-check-sonnet.md)). On the 42 changes of the first experiment, which all pass their hidden tests, it raised none either. In the second experiment six changes for one task pass their hidden tests and break a search that worked before; the reviewer did not accept three of the six, each with a test it wrote that the kit ran and saw fail. |
 | **Onboarding** | A project that had to be brought to the kit by nine steps by hand is now made ready by one command, which adds to what the project has and overwrites nothing. |
 | **Agent reports** | 153 of 154 reports were not in the form the contract asks for. The cause was the kit's own instructions; after they were fixed, 4 of 4 were. Form aside, 1 report of 154 disagreed with its commit. |
 
@@ -125,19 +148,21 @@ What these numbers do **not** show:
 - **A saving of time.** There is no run without the kit to compare with and no
   person's minutes. A third of the human time per task is the goal the kit is
   designed for, not a result.
-- **That the kit stops a wrong change an agent makes on its own.** None of the
-  154 changes fails its hidden tests, so it never came up. The demo above and
-  the planted defects show it on faults that were put there.
+- **How often the kit stops a wrong change an agent makes on its own.** No
+  change fails its hidden tests. The one observation is the task above: six
+  faulty changes that the gate did not see, three of them held back by the
+  reviewer agent. That is one task and one kind of fault, not a rate. The demo
+  and the planted defects show the rest on faults that were put there.
 - **Anything about large tasks.** These are twenty small tasks on one demo
   project.
 
 ## Status
 
 Works end to end with Claude Code. Tested on Windows and Linux with Node.js 22
-and 24 by about 390 tests of its own; macOS is not tested. It is before 1.0, so
-commands and file formats may still change. Not built yet: one command from
-brief to merge with a single send-back, a choice of model that follows the
-remaining quota, and a pool of worktrees for tasks in parallel
+and 24 by about 440 tests of its own; macOS is not tested. It is before 1.0, so
+commands and file formats may still change. Not built yet: one flow that takes a
+task through every stage with a single send-back, use on real projects with the
+numbers of that use, and gate steps that run only for the paths they are for
 ([roadmap](docs/roadmap.md)).
 
 ## Use it with Claude Code
@@ -153,6 +178,33 @@ asdk init --dry-run     # what it would write, and what it would leave
 asdk init               # writes it
 asdk doctor             # does the project agree with itself?
 ```
+
+What the first command prints for a small Node project:
+
+<!-- init:start -->
+```text
+nothing was written: this is what asdk init would do
+project my-app, integrating on main (level: gate)
+found: a Node project with npm; scripts: test, lint
+
+would write
+  .asdk/project.json     who the project is
+  .gitignore             this clone's hook settings stay out of git
+  .asdk/gates.json       gates and merge policy
+  .asdk/risk-paths.json  paths that raise the risk
+  .asdk/rules.json       rules from mistakes (none yet)
+  .claude/settings.json  what an agent is not let do (deny rules)
+  AGENTS.md              rules for agents
+  CLAUDE.md              Claude Code reads the rules for agents
+
+hooks: would be installed in .claude/settings.local.json of this clone
+
+for you to do
+  1. Name the paths of this project where a mistake is costly in .asdk/risk-paths.json: changes to a database, public interfaces, deployment. The rules written are only those every project has.
+  2. Write what an agent has to know about this project under "Project notes" in AGENTS.md: how to start it, where its tests are, what is easy to get wrong.
+  3. Look at the new files, then commit them on main: the gates and the rules are read from that branch.
+```
+<!-- init:end -->
 
 `asdk init` writes the project's settings into the project (`.asdk/`), the rules
 its agents read, the deny rules, and the hooks that record this clone. It takes

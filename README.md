@@ -112,6 +112,7 @@ sizes, method and limits are in [docs/experiments.md](docs/experiments.md).
 | **Cheaper models by risk** | The `pro` profile (sonnet, and opus only for high-risk tasks) cost about 40 % of `max` (opus) per task at list price in all three experiments (median USD 0.20 against 0.54, 0.37 against 0.90, 0.40 against 0.94), with the same results on the hidden tests. |
 | **Left for a person** | With a reviewer agent and the default merge policy, a person is asked about 8 of the 42 changes of the first experiment: the high-risk ones. |
 | **Reviewer agent** | On cases with planted defects it found 15 of 15, each proven by a failing test or by the kit's own scope check, and raised no false alarm on the 8 clean changes ([results](skill-regression/results/2026-11-25-scope-check-sonnet.md)). On the 42 changes of the first experiment, which all pass their hidden tests, it raised none either. |
+| **Onboarding** | A project that had to be brought to the kit by nine steps by hand is now made ready by one command, which adds to what the project has and overwrites nothing. |
 | **Agent reports** | 153 of 154 reports were not in the form the contract asks for. The cause was the kit's own instructions; after they were fixed, 4 of 4 were. Form aside, 1 report of 154 disagreed with its commit. |
 
 What these numbers do **not** show:
@@ -223,12 +224,16 @@ with the kit's own report code (five of twelve rows shown):
 | Task | Project | Outcome | Lead (h) | AI (h) | Human (h) | Waiting on human (h) | Estimate (h) | Efficiency | Checks | First pass | Escalations | Output tokens | Data quality |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | DEMO-001 | demo-api | accepted | 4 | 1.17 | 0.92 | – | 6 | 6.52 × 0.6 = 3.91 | 3 | no | 0 | 3,711 | Complete |
-| DEMO-003 | demo-web | accepted | 6 | 2.17 | 1.92 | – | 8 | 4.17 × 0.8 = 3.33 | 4 | no | 1 | 11,645 | Complete |
-| DEMO-007 | demo-web | rejected | 3.33 | 1.33 | 1.08 | – | 3 | 0 | 1 | yes | 0 | 9,078 | Complete |
+| DEMO-003 | demo-web | accepted | 6 | 2.17 | 1.92 | – | 8 | 4.17 × 0.8 = 3.33 | 5 | no | 1 | 11,645 | Complete |
+| DEMO-007 | demo-web | rejected | 3.33 | 1.33 | 1.08 | – | 3 | 0 | 2 | yes | 0 | 9,078 | Complete |
 | DEMO-009 | demo-web | accepted | 1 | 0.25 | 0.25 | – | 1 | 4 | 2 | yes | 0 | 0 | Partial |
 | DEMO-011 | demo-web | deferred | 2 | 0.83 | 0.33 | – | 5 | – | 0 | – | 0 | 9,606 | Missing |
 
 Every row has a data-quality grade; only `Complete` rows count in the headline.
+A second table of the same report holds what the kit counts by itself for each
+task: the size of the merged change by kind of file, the minutes its gates ran,
+the versions that were sent back, and how often and how long a person was
+waited for.
 Definitions and limits: [docs/metrics.md](docs/metrics.md).
 
 ## Contributing safely

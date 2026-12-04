@@ -58,6 +58,10 @@ test('the story: three changes are stopped, each by what it says, and one is mer
   // The record, and no efficiency from a task nobody timed.
   assert.deepEqual([story.row.task_id, story.row.outcome, story.row.gate_runs, story.row.first_pass], ['DEMO-001', 'accepted', 4, false]);
   assert.equal(story.row.efficiency ?? null, null);
+  // Counted by the kit: two versions were refused and replaced, a person was asked once, and the change is five files.
+  assert.deepEqual([story.row.sent_back, story.row.asked_person, story.row.flaky_gates, story.row.files_changed], [2, 1, 0, 5]);
+  assert.equal(story.row.lines_changed, story.row.lines_code + story.row.lines_test);
+  assert.ok(after(full, 'What is left').some((line) => /^ {4}versions sent back: +2$/.test(line)) && after(full, 'What is left').some((line) => /^ {4}a person was asked: +1 time$/.test(line)));
   assert.ok(after(full, 'What is left').some((line) => /^ {4}data quality: +Missing \(/.test(line)));
 
   // The short telling says nothing the full one does not.

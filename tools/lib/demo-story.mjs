@@ -228,14 +228,18 @@ export function tellStory({ root, out = console.log, color = false, short = fals
   say('  And of the row that "asdk report" writes for it:');
   for (const [label, value] of [
     ['task', `${row.task_id} (${row.outcome})`],
+    ['the change', `${row.files_changed} files, ${row.lines_changed} lines (${row.lines_code} of code, ${row.lines_test} of tests)`],
     ['gate runs', row.gate_runs],
     ['passed its first gate', row.first_pass ? 'yes' : 'no'],
+    ['versions sent back', row.sent_back],
+    ['a person was asked', `${row.asked_person} time${row.asked_person === 1 ? '' : 's'}`],
     ['checks recorded', row.verifications],
     ['efficiency', row.efficiency ?? 'none'],
     ['data quality', `${row.data_quality}${row.flags.length ? ` (${row.flags.join(', ')})` : ''}`],
   ]) printed(`${`${label}:`.padEnd(23)}${value}`);
-  say('  A script did the work and nobody was timed, so the kit prints no efficiency for this');
-  say('  task and says why. A real task records the sessions, the tokens and the minutes.');
+  say('  The size, the versions sent back and the times a person was asked are counted by the');
+  say('  kit itself. A script did the work and nobody was timed, so there is no efficiency for');
+  say('  this task, and the kit says why. A real task records its sessions and its tokens too.');
   say();
   say('Three changes were stopped without a person reading a line of them.');
   say('The person was asked once, for the one commit that could be merged.');

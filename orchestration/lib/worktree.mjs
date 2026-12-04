@@ -31,6 +31,7 @@ import { humanAccepted, mergeRule, reviewStatus } from '../../governance/gate/po
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../../governance/gate/risk.mjs';
 import { scopeCheck } from '../../governance/gate/scope.mjs';
 import { loadProfiles } from '../../governance/profiles/profiles.mjs';
+import { changeSize } from './size.mjs';
 
 const BRANCH_PREFIX = {
   feature: 'feat',
@@ -283,16 +284,23 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove }) {
 
   const run = runGate(env, { gate, cwd: wtPath, taskId, record: true, rulesFrom: root, now: now ? () => now : undefined });
   const outcome = { gate: run, risk: run.summary.risk, rule, profile: task.profile ?? null, head_sha: verified, scope };
-  if (run.summary.result !== 'pass') return { merged: false, reason: 'gate', ...outcome };
+  // Why a commit was not merged is on record each time: how often a change was sent back,
+  // and how often and how long a person was waited for, are counted from these.
+  const refused = (reason, more = {}) => {
+    appendEvent(env, makeEvent({ source: 'orchestrator', event: 'wt.refused', project_id: project.id, task_id: taskId, worktree: taskId, data: { reason, head_sha: verified, gate, ...more } }, now));
+    return { merged: false, reason, ...outcome };
+  };
+  if (run.summary.result !== 'pass') return refused('gate');
   const verifications = loadTaskRecords(env).get(taskId).verifications;
   const outside = scope?.outside.length ?? 0;
   if (outside > 0) {
-    if (!humanAccepted(verifications, verified)) return { merged: false, reason: 'scope', ...outcome };
+    if (!humanAccepted(verifications, verified)) return refused('scope', { outside_scope: outside });
     outcome.scope_accepted = true;
   }
   if (rule) {
     const reviews = reviewStatus(verifications, verified, rule.reviews);
-    if (!reviews.ok) return { merged: false, reason: 'reviews', reviews, ...outcome };
+    // `blocked`: a review of this commit failed. Otherwise a review is still missing.
+    if (!reviews.ok) return { ...refused('reviews', { blocked: reviews.blocked }), reviews };
   }
 
   if (!tryGit(['merge-base', '--is-ancestor', integration, verified], { cwd: root, env }).ok) {
@@ -317,7 +325,7 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove }) {
         project_id: project.id,
         task_id: taskId,
         worktree: taskId,
-        data: { branch, gate, risk: run.summary.risk.effective, head_sha: verified, merge_sha: mergeSha, integration, scope_checked: scope !== null, outside_scope: outside },
+        data: { branch, gate, risk: run.summary.risk.effective, head_sha: verified, merge_sha: mergeSha, integration, scope_checked: scope !== null, outside_scope: outside, ...changeSize(root, env, { base, head: verified }) },
       },
       now,
     ),

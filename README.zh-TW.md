@@ -108,6 +108,7 @@ npm run demo
 | **依風險用便宜的模型** | `pro` 設定（用 sonnet，只有高風險任務用 opus）每個任務的定價約是 `max`（opus）的 40 %，三個實驗都是如此（中位數美元 0.20 對 0.54、0.37 對 0.90、0.40 對 0.94），隱藏測試的結果相同。 |
 | **留給人看的** | 搭配 reviewer agent 和預設的合併規則，第一個實驗的 42 個改動裡，需要問人的是 8 個：高風險的那些。 |
 | **Reviewer agent** | 在植入缺陷的案例上，15 個缺陷找到 15 個，每一個都有佐證（實際跑過會失敗的測試，或套件自己的範圍檢查），8 個乾淨的改動沒有誤報（[結果](skill-regression/results/2026-11-25-scope-check-sonnet.md)）。第一個實驗的 42 個改動都通過隱藏測試，它也沒有誤報。 |
+| **導入新專案** | 原本要九個手動步驟才能讓一個專案用上這套東西，現在一行指令就位，在專案原有的東西上新增、不覆蓋。 |
 | **Agent 的報告** | 154 份報告裡有 153 份不合契約規定的格式，原因是套件自己的指示沒寫清楚；修正後 4 份全部合格。不看格式的話，154 份裡有 1 份和它的 commit 對不上。 |
 
 這些數字**沒有**說明的事：
@@ -208,12 +209,14 @@ node <kit>/bin/asdk.mjs hooks uninstall   # 還原成原本的位元組
 | Task | Project | Outcome | Lead (h) | AI (h) | Human (h) | Waiting on human (h) | Estimate (h) | Efficiency | Checks | First pass | Escalations | Output tokens | Data quality |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | DEMO-001 | demo-api | accepted | 4 | 1.17 | 0.92 | – | 6 | 6.52 × 0.6 = 3.91 | 3 | no | 0 | 3,711 | Complete |
-| DEMO-003 | demo-web | accepted | 6 | 2.17 | 1.92 | – | 8 | 4.17 × 0.8 = 3.33 | 4 | no | 1 | 11,645 | Complete |
-| DEMO-007 | demo-web | rejected | 3.33 | 1.33 | 1.08 | – | 3 | 0 | 1 | yes | 0 | 9,078 | Complete |
+| DEMO-003 | demo-web | accepted | 6 | 2.17 | 1.92 | – | 8 | 4.17 × 0.8 = 3.33 | 5 | no | 1 | 11,645 | Complete |
+| DEMO-007 | demo-web | rejected | 3.33 | 1.33 | 1.08 | – | 3 | 0 | 2 | yes | 0 | 9,078 | Complete |
 | DEMO-009 | demo-web | accepted | 1 | 0.25 | 0.25 | – | 1 | 4 | 2 | yes | 0 | 0 | Partial |
 | DEMO-011 | demo-web | deferred | 2 | 0.83 | 0.33 | – | 5 | – | 0 | – | 0 | 9,606 | Missing |
 
 每一列都標示資料品質；只有 `Complete` 的列會計入總效率。
+同一份報表還有第二張表，放的是套件自己數出來的東西：合併的改動有多大（依檔案種類分）、
+關卡跑了幾分鐘、被退回幾版，以及問了人幾次、等了多久。
 定義與限制見 [docs/metrics.md](docs/metrics.md)。
 
 ## 安全地參與開發

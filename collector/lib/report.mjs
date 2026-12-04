@@ -18,6 +18,8 @@ import { hoursWithin, sessionIntervals, taskAiTime } from './turns.mjs';
 import { readUsage } from './usage.mjs';
 
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_write_tokens', 'cache_read_tokens'];
+const SIZE_KINDS = ['code', 'test', 'docs', 'config'];
+const COURSE = ['gate_min', 'sent_back', 'flaky_gates', 'asked_person', 'review_wait_h', 'files_changed', 'lines_changed', ...SIZE_KINDS.map((kind) => `lines_${kind}`)];
 
 export const COLUMNS = [
   'task_id',
@@ -46,12 +48,72 @@ export const COLUMNS = [
   'escalations',
   'escaped_defects',
   'gate_runs',
+  ...COURSE,
   'sessions',
   'subagents',
   ...TOKENS,
   'data_quality',
   'flags',
 ];
+
+/**
+ * How a task went, from what the kit recorded by itself. Nobody starts a timer for these.
+ *
+ *   gate_min        minutes the task's gates ran, all runs together
+ *   sent_back       versions of the change that were refused (gate, scope, a failed review) and replaced
+ *   flaky_gates     times a gate failed and then passed on the same commit
+ *   asked_person    commits a person was asked to review before a merge
+ *   review_wait_h   from "a review is needed" to "a person recorded one", waiting included
+ *   files_changed, lines_changed, lines_<kind>   the merged change, lock files and binary files not counted in lines
+ *
+ * A value is empty when nothing says it: a task from before these were recorded, or one not merged yet.
+ */
+export function courseOf(t) {
+  const hours = (ms) => Math.round((ms / 3_600_000) * 100) / 100;
+  const course = Object.fromEntries(COURSE.map((column) => [column, null]));
+
+  if (t.gate_runs.length > 0 && t.gate_runs.every((run) => run.ms !== null && run.ms !== undefined)) course.gate_min = Math.round((t.gate_runs.reduce((sum, run) => sum + run.ms, 0) / 60_000) * 100) / 100;
+
+  // A gate that failed and then passed on one commit did not send the change back: nothing was changed in between.
+  const failed = new Set();
+  let flaky = 0;
+  for (const run of t.gate_runs) {
+    const key = `${run.gate} ${run.sha}`;
+    if (run.result !== 'pass') failed.add(key);
+    else if (failed.delete(key)) flaky++;
+  }
+  course.flaky_gates = flaky;
+
+  // Refusals are recorded since the same day as sizes: without either, nothing is known of them.
+  if (t.refusals.length > 0 || t.size) {
+    const replaced = new Set();
+    const asked = new Map(); // commit -> when a review of it was first found missing
+    const passedLater = new Set(t.gate_runs.filter((run) => run.result === 'pass').map((run) => run.sha));
+    for (const r of t.refusals) {
+      const back = r.reason === 'scope' || (r.reason === 'reviews' && r.blocked) || (r.reason === 'gate' && !passedLater.has(r.sha));
+      if (back && r.sha !== t.merged_sha) replaced.add(r.sha);
+      if (r.reason === 'reviews' && !r.blocked && !asked.has(r.sha)) asked.set(r.sha, r.ts);
+    }
+    course.sent_back = replaced.size;
+    course.asked_person = asked.size;
+    let waited = 0;
+    let answered = 0;
+    for (const [sha, since] of asked) {
+      const review = t.verifications.find((v) => v.check === 'review' && v.executor === 'human' && v.sha === sha && v.ts >= since);
+      if (!review) continue;
+      waited += Date.parse(review.ts) - Date.parse(since);
+      answered++;
+    }
+    if (answered > 0) course.review_wait_h = hours(waited);
+  }
+
+  if (t.size) {
+    course.files_changed = t.size.files;
+    course.lines_changed = t.size.lines_added + t.size.lines_deleted;
+    for (const kind of SIZE_KINDS) course[`lines_${kind}`] = t.size[`lines_${kind}`] ?? 0;
+  }
+  return course;
+}
 
 export const VERIFICATION_COLUMNS = ['task_id', 'ts', 'check', 'result', 'executor', 'gate', 'sha', 'evidence'];
 export const USAGE_COLUMNS = ['task_id', 'model', 'responses', ...TOKENS];
@@ -202,6 +264,7 @@ export function buildReport({ events, usageOf, config = {}, now = new Date() }) 
       escalations: t.escalations.length,
       escaped_defects: fixedBy.get(t.task_id) ?? 0,
       gate_runs: t.gate_runs.length,
+      ...courseOf(t),
       sessions: t.sessions.size,
       subagents: t.agents.size,
       ...Object.fromEntries(TOKENS.map((k) => [k, tokens[k]])),
@@ -301,6 +364,19 @@ export function toMarkdown(report, { generatedAt, invalidLines = 0, masks = [] }
       `| ${md(r.task_id)} | ${md(r.project_id)} | ${md(r.outcome ?? r.status)} | ${md(r.lead_time_h)} | ${md(r.ai_h)} | ${md(r.human_h)} | ${md(r.waiting_human_h || null)} | ` +
         `${md(r.estimate_h)} | ${md(eff)} | ${r.verifications} | ${md(r.first_pass === null ? null : r.first_pass ? 'yes' : 'no')} | ${r.escalations} | ${fmt(r.output_tokens)} | ${r.data_quality} |`,
     );
+  }
+
+  // What the kit counted by itself; left out while no task has any of it.
+  const counted = rows.filter((r) => COURSE.some((column) => column !== 'flaky_gates' && r[column] !== null && r[column] !== undefined));
+  if (counted.length > 0) {
+    out.push('', '## How the tasks went', '');
+    out.push('Counted by the kit, with nobody starting a timer. Lines leave out lock files and binary files. "Sent back" is versions of the change that were refused and replaced; "asked" is commits a person had to review; the wait runs from then to the recorded review.', '');
+    out.push('| Task | Files | Lines (code / test / docs / config) | Gates (min) | Sent back | Gate failed, then passed unchanged | Asked a person | Wait for review (h) |');
+    out.push('|---|---|---|---|---|---|---|---|');
+    for (const r of counted) {
+      const lines = r.lines_changed === null ? null : `${fmt(r.lines_changed)} (${SIZE_KINDS.map((kind) => fmt(r[`lines_${kind}`])).join(' / ')})`;
+      out.push(`| ${md(r.task_id)} | ${md(r.files_changed)} | ${md(lines)} | ${md(r.gate_min)} | ${md(r.sent_back)} | ${md(r.flaky_gates || null)} | ${md(r.asked_person)} | ${md(r.review_wait_h)} |`);
+    }
   }
 
   out.push('', '## Where human time went', '');

@@ -439,3 +439,54 @@ test('a project that says who it is needs no registering, and its own file names
   assert.equal(git(sb, root, 'log', '-1', '--format=%s', 'trunk').trim(), 'Merge feat/DEMO-001 (DEMO-001)');
   assert.equal(git(sb, root, 'rev-parse', 'dev').trim(), dev, 'dev did not move');
 });
+
+// R3: why a commit was not merged is on record each time, and a merge says how large the change was.
+
+test('each time wt finish does not merge, the reason and the commit are recorded; a merge records the size', (t) => {
+  const { sb, root } = setup(t, 'wt-refused', 'high');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  const refused = () => eventsOf(sb, 'wt.refused').map((e) => e.data);
+
+  // The gate fails.
+  commitIn(sb, wt.path, 'test/unit/broken.test.mjs', "import { test } from 'node:test';\ntest('no', () => { throw new Error('no'); });\n");
+  const a = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual(refused(), [{ reason: 'gate', head_sha: a.head_sha, gate: 'G2' }]);
+
+  // The test is put right, and a file outside the scope of the brief comes with it.
+  commitIn(sb, wt.path, 'test/unit/broken.test.mjs', "import { test } from 'node:test';\ntest('yes', () => {});\n");
+  commitIn(sb, wt.path, 'briefs/DEMO-001.json', readFileSync(path.join(wt.path, 'briefs', 'DEMO-001.json'), 'utf8').replace('Add due dates', 'Add the due dates'));
+  const b = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual([b.reason, refused().at(-1)], ['scope', { reason: 'scope', head_sha: b.head_sha, gate: 'G2', outside_scope: 1 }]);
+
+  // Back inside the scope: the gate passes and the reviews are missing; asked twice, recorded twice.
+  git(sb, wt.path, 'checkout', '-q', 'dev', '--', 'briefs/DEMO-001.json');
+  git(sb, wt.path, 'commit', '-q', '-m', 'chore: leave the brief');
+  const c = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual(refused().slice(2), Array(2).fill({ reason: 'reviews', head_sha: c.head_sha, gate: 'G2', blocked: false }));
+
+  // An agent's review fails: the same reason, said as blocked.
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'fail', executor: 'agent', sha: c.head_sha });
+  finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual(refused().at(-1), { reason: 'reviews', head_sha: c.head_sha, gate: 'G2', blocked: true });
+
+  // A person overrules it and an agent agrees: merged, nothing more refused, and the size is in the merge.
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'agent', sha: c.head_sha });
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: c.head_sha });
+  const merged = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(merged.merged, true, merged.reason);
+  assert.equal(refused().length, 5);
+  const [finish] = eventsOf(sb, 'wt.finish');
+  const { files, lines_added: added, lines_deleted: deleted, files_test: tests, lines_test: testLines, files_code: code, files_config: config } = finish.data;
+  assert.deepEqual([files, added, deleted, tests, testLines, code, config], [1, 2, 0, 1, 2, 0, 0], 'the brief was put back, so the change is the one test file');
+  assert.ok(Object.keys(finish.data).length <= 32 && Object.values(finish.data).every((v) => typeof v !== 'object'));
+
+  // The task's record and its row.
+  const record = loadTasks(sb.env).get('DEMO-001');
+  assert.deepEqual(record.refusals.map((r) => `${r.reason}${r.blocked ? ' (blocked)' : ''}`), ['gate', 'scope', 'reviews', 'reviews', 'reviews (blocked)']);
+  assert.deepEqual([record.merged_sha, record.size.files, record.size.lines_test], [c.head_sha, 1, 2]);
+  assert.ok(record.gate_runs.every((g) => Number.isInteger(g.ms) && g.ms >= 0));
+  const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
+  assert.deepEqual([row.sent_back, row.asked_person, row.flaky_gates, row.files_changed, row.lines_changed, row.lines_test, row.lines_code], [2, 1, 0, 1, 2, 2, 0]);
+  assert.ok(row.gate_min >= 0 && row.review_wait_h >= 0);
+});

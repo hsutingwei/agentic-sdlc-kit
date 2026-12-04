@@ -216,7 +216,7 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, rulesF
         project_source: project.project_source,
         task_id: task?.task_id,
         worktree: project.worktree ?? undefined,
-        data: { gate, result, head_sha: head, tree_clean: treeClean, runner: runnerId },
+        data: { gate, result, head_sha: head, tree_clean: treeClean, runner: runnerId, duration_ms: finishedAt.getTime() - startedAt.getTime() },
       },
       finishedAt,
     ),

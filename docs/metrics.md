@@ -25,6 +25,13 @@ An example built from fictional data is in
 | `escalations` | `task escalate` records: takeover, repeated failure, risk decision. |
 | `escaped_defects` | Later tasks that name this one with `--fixes`. |
 | `gate_runs`, `sessions`, `subagents` | Counts. |
+| `gate_min` | Minutes the task's gates ran, all runs together. Empty when a run from before durations were recorded is among them. |
+| `sent_back` | Versions of the change that `wt finish` refused and that were replaced: the gate failed, a file was outside the scope, or a review failed. A commit whose gate failed and then passed with nothing changed is not one. |
+| `flaky_gates` | Times a gate failed and then passed on the same commit. |
+| `asked_person` | Commits for which `wt finish` found a review missing. A commit counts once however often `wt finish` was run on it. |
+| `review_wait_h` | From the first time a review of a commit was found missing to the review a person recorded on it. Waiting and reading are in it together: the kit cannot tell them apart. |
+| `files_changed`, `lines_changed` | The merged change against the integration branch: files, and lines added plus lines deleted. Lock files and files git calls binary count as files and not as lines. A renamed file counts once. |
+| `lines_code`, `lines_test`, `lines_docs`, `lines_config` | The same lines by kind of file. The kind is told by the file's path and name, by rules that are the same for every project: a file in a folder of tests or named like a test is a test, text files are docs, settings and dot files are config, everything else is code. A project that keeps its tests elsewhere has them counted as code. |
 | `input_tokens` … `cache_read_tokens` | Tokens of the task's sessions with a timestamp inside the task window, from harvested usage (one count per API response). |
 | `data_quality`, `flags` | See below. |
 

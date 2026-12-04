@@ -27,6 +27,8 @@ test('G1 passes on the demo and writes a valid summary and event', (t) => {
   assert.equal(summary.base_sha, summary.head_sha); // dev is checked out
   assert.equal(summary.tree_clean, true);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), summary);
+  const ran = readEvents(sb.env).events.find((e) => e.event === 'gate.run');
+  assert.equal(ran.data.duration_ms, Date.parse(summary.finished_at) - Date.parse(summary.started_at), 'how long the gate took is in its event');
   const [event] = readEvents(sb.env).events;
   assert.equal(event.event, 'gate.run');
   assert.equal(event.data.result, 'pass');

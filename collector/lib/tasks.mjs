@@ -74,6 +74,8 @@ export function deriveTasks(events) {
       verifications: [],
       gate_runs: [],
       review_runs: [], // sterile reviewer runs: no hooks fire there, so their usage is in the event
+      refusals: [], // { ts, reason: 'gate' | 'scope' | 'reviews', sha, blocked? }: each time wt finish did not merge
+      size: null, // of the merged change: files, lines_added, lines_deleted, files_<kind>, lines_<kind>
       blocks: [], // { from, to?, reason, waiting_on? }
       escalations: [], // { ts, kind, reason }
       sessions: new Set(),
@@ -127,11 +129,18 @@ export function deriveTasks(events) {
         t.branch = d.branch;
         t.worktree = e.worktree;
         break;
-      case 'wt.finish':
+      case 'wt.finish': {
         t.merged_at = e.ts;
+        t.merged_sha = d.head_sha;
+        // A merge recorded before sizes were counted has none.
+        if (Number.isInteger(d.files)) t.size = Object.fromEntries(Object.entries(d).filter(([key]) => key === 'files' || key.startsWith('files_') || key.startsWith('lines_')));
+        break;
+      }
+      case 'wt.refused':
+        t.refusals.push({ ts: e.ts, reason: d.reason, sha: d.head_sha, blocked: d.blocked === true });
         break;
       case 'gate.run':
-        t.gate_runs.push({ ts: e.ts, gate: d.gate, result: d.result, sha: d.head_sha });
+        t.gate_runs.push({ ts: e.ts, gate: d.gate, result: d.result, sha: d.head_sha, ms: Number.isFinite(d.duration_ms) ? d.duration_ms : null });
         break;
       case 'review.run':
         t.review_runs.push({ ts: e.ts, ...d });

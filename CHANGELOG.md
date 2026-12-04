@@ -5,6 +5,26 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Counted without a person (R3)
+
+- A merge records how large the change is: files, lines added and deleted, and
+  both by kind of file (code, test, docs, config). Lock files and files git
+  calls binary count as files and not as lines; a renamed file counts once. No
+  path or name is kept.
+- A gate run records how long it took.
+- New event `wt.refused`: each time `wt finish` does not merge, with the reason
+  (`gate`, `scope`, `reviews`) and the commit.
+- The report has eleven new columns: `gate_min`, `sent_back`, `flaky_gates`,
+  `asked_person`, `review_wait_h`, `files_changed`, `lines_changed` and
+  `lines_<kind>`, and `summary.md` a table "How the tasks went". "Sent back"
+  counts versions of the change that were refused and replaced; a gate that
+  failed and then passed on the same commit is counted as that and not as a
+  version sent back ([metrics](docs/metrics.md)).
+- `npm run demo` ends with these numbers for its task. The fictional sample
+  report has them too.
+- Not counted: a lead time of working hours only, and the minutes a person
+  spent. Tasks recorded before this have the new columns empty.
+
 ### One command makes a project ready (R2)
 
 - New: `asdk init [--id <id>] [--integration <branch>] [--level record|gate]

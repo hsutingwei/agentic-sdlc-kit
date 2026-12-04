@@ -116,12 +116,51 @@ export function writeSampleData(env) {
     doc.sources[0].lines = int(100, 900);
     doc.tool_results = { count: int(10, 80), bytes: int(20000, 400000) };
 
-    // Checks: script checks from the gate, then the human acceptance.
+    // Checks: script checks from the gate, then the human acceptance. Every commit that fails
+    // its gate is refused and replaced; a change of more than low risk waits for a person's
+    // review of the commit that passed, and an accepted change is merged, with its size.
+    // These numbers are made from the task's own, not drawn, so that the rest of the sample stays as it was.
     let checkAt = task.ai[0][0] + task.ai[0][1] + 2;
-    for (const result of task.checks) {
-      appendEvent(env, makeEvent({ source: 'gate', event: 'gate.run', project_id: task.project, task_id: task.id, data: { gate: 'G1', result, head_sha: createHash('sha1').update(`${task.id}${checkAt}`).digest('hex'), tree_clean: true, runner: 'local' } }, at(task.day, checkAt)));
+    const orchestrator = (minutes, event, data) => appendEvent(env, makeEvent({ source: 'orchestrator', event, project_id: task.project, task_id: task.id, data }, at(task.day, minutes)));
+    let sha = null;
+    for (const [n, result] of task.checks.entries()) {
+      sha = createHash('sha1').update(`${task.id}${checkAt}`).digest('hex');
+      appendEvent(env, makeEvent({ source: 'gate', event: 'gate.run', project_id: task.project, task_id: task.id, data: { gate: 'G1', result, head_sha: sha, tree_clean: true, runner: 'local', duration_ms: Math.round(task.estimate * 9000) + 40000 + n * 7000 } }, at(task.day, checkAt)));
       cli(checkAt, 'task.verify', { check: 'unit', result, executor: 'script', gate: 'G1' });
+      if (result !== 'pass') orchestrator(checkAt, 'wt.refused', { reason: 'gate', head_sha: sha, gate: 'G1' });
       checkAt += 15;
+    }
+    const passed = task.checks.at(-1) === 'pass';
+    const reviewed = passed && task.risk !== 'low';
+    if (reviewed) {
+      orchestrator(checkAt - 15, 'wt.refused', { reason: 'reviews', head_sha: sha, gate: 'G1', blocked: false });
+      const review = task.human.find(([activity]) => activity === 'review')[1];
+      cli(checkAt - 15 + review + task.estimate * 4, 'task.verify', { check: 'review', result: task.outcome === 'rejected' ? 'fail' : 'pass', executor: 'human', sha });
+    }
+    if (passed && task.outcome === 'accepted') {
+      const code = Math.round(task.estimate * 22);
+      const tests = task.type === 'docs' ? 0 : Math.round(task.estimate * 15);
+      const docs = task.type === 'docs' ? Math.round(task.estimate * 30) : Math.round(task.estimate * 2);
+      const size = task.type === 'docs' ? { code: 0, tests, docs } : task.type === 'test' ? { code: 0, tests: code + tests, docs: 0 } : { code, tests, docs };
+      const files = { code: size.code ? 1 + Math.round(task.estimate / 3) : 0, test: size.tests ? 1 + Math.round(task.estimate / 4) : 0, docs: size.docs ? 1 : 0 };
+      const lines = size.code + size.tests + size.docs;
+      orchestrator(task.length - 6, 'wt.finish', {
+        gate: 'G1',
+        risk: task.risk,
+        head_sha: sha,
+        files: files.code + files.test + files.docs,
+        lines_added: Math.round(lines * 0.8),
+        lines_deleted: lines - Math.round(lines * 0.8),
+        files_code: files.code,
+        lines_code: size.code,
+        files_test: files.test,
+        lines_test: size.tests,
+        files_docs: files.docs,
+        lines_docs: size.docs,
+        files_config: 0,
+        lines_config: 0,
+        files_other: 0,
+      });
     }
     if (task.block) {
       const [from, to, reason, waitingOn] = task.block;

@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { pageModel } from '../../governance/review/page.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ASDK = path.join(KIT, 'bin', 'asdk.mjs');
@@ -30,7 +31,7 @@ const NOT_INHERITED = /^(GIT_|AGENTIC_|CLAUDE_CODE_|NODE_TEST_CONTEXT$)/i;
 
 /** The environment of the story: a home of its own under `root`. */
 export function storyEnv(root, base = process.env) {
-  const home = path.join(root, 'home');
+  const home = path.join(root, 'person');
   mkdirSync(home, { recursive: true });
   const gitConfig = path.join(home, '.gitconfig');
   writeFileSync(gitConfig, ['[user]', `\tname = ${IDENTITY.name}`, `\temail = ${IDENTITY.email}`, '[init]', '\tdefaultBranch = main', '[core]', '\tautocrlf = false', ''].join('\n'));
@@ -56,7 +57,8 @@ const PAINT = { bold: 1, dim: 2, red: 31, green: 32, yellow: 33, cyan: 36 };
  * @param {{ root: string, out?: (line: string) => void, color?: boolean, short?: boolean, baseEnv?: NodeJS.ProcessEnv }} options
  *   `root` is an empty folder the story may fill. `short` sends the short telling to
  *   `out`: of every command only the lines the story turns on.
- * @returns {{ stops: string[], merged: boolean, row: object, told: { full: string[], short: string[] } }}
+ * @returns {{ stops: string[], merged: boolean, row: object, told: { full: string[], short: string[] }, page: object }}
+ *   `page` is what the reviewer's page of the commit is written from (governance/review/page.mjs).
  *   what stopped each change, in order, and both tellings without colour, whichever was
  *   sent to `out`; throws when a command does not end as the story says it does.
  */
@@ -215,7 +217,10 @@ export function tellStory({ root, out = console.log, color = false, short = fals
   scene('4. The agent sends its report again, whole, and the change goes in');
   const whole = reply('reply-2.txt', { files: git('diff', '--name-only', 'dev...HEAD').split('\n'), summary: 'Added an optional due date and the overdue filter.' });
   asdk(['agent-report', 'check', TASK, '--file', whole]);
-  say('  A person reviews the commit. In this demo the script answers for the person.');
+  say('  The person who reviews gets one page for the commit: why it is theirs, what was not');
+  say('  checked, the change with the risky file first. Here the script answers for the person.');
+  asdk(['review', 'page', '--task', TASK]);
+  const page = pageModel(env, { taskId: TASK });
   asdk(['task', 'verify', TASK, '--check', 'review', '--result', 'pass', '--executor', 'human', '--sha', sha]);
   asdk(['wt', 'finish', TASK], { key: GATE });
   verdict('green', 'Merged: the commit that was gated and reviewed, and no other.');
@@ -243,5 +248,5 @@ export function tellStory({ root, out = console.log, color = false, short = fals
   say();
   say('Three changes were stopped without a person reading a line of them.');
   say('The person was asked once, for the one commit that could be merged.');
-  return { stops, merged: true, row, told };
+  return { stops, merged: true, row, told, page };
 }

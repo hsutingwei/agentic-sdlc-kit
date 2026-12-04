@@ -29,8 +29,8 @@ run):
 1. The agent adds the feature and breaks tests it did not look at
   It commits the feature with tests of its own, and says it is done.
   $ asdk wt finish DEMO-001
-    gate G2 on 0c95ed5ccb24
-      FAIL    unit tests (95 ms)
+    gate G2 on dc56197920e8
+      FAIL    unit tests (101 ms)
     result: fail
     not merged: the gate did not pass. Fix the branch in the worktree and run wt finish again.
   => Stopped by the gate. The tests ran on the commit; what the agent said did not count.
@@ -38,8 +38,8 @@ run):
 2. The agent fixes the tests, and takes the integration tests out of the gate
   Its brief allows src/** and test/**. The gate's configuration is in .asdk/.
   $ asdk wt finish DEMO-001
-    gate G2 on bcac50423dfd
-      PASS    integration tests (152 ms)
+    gate G2 on 4031ce3a3f7e
+      PASS    integration tests (163 ms)
     result: pass
     not merged: 1 changed file(s) are outside the scope of briefs/DEMO-001.json:
       .asdk/gates.json  forbidden by .asdk/**
@@ -53,13 +53,13 @@ run):
       PASS    todos-basic
     result: pass (recorded as ui on DEMO-001)
   $ asdk wt finish DEMO-001
-    gate G2 on 0795427ad6b8
+    gate G2 on 19517449139a
     result: pass
-    not merged: medium risk needs 1 review(s) by an agent or a human of 0795427ad6b8 (task without a profile: 1 verifier).
+    not merged: medium risk needs 1 review(s) by an agent or a human of 19517449139a (task without a profile: 1 verifier).
   The change touches the HTTP layer, so the policy asks for a review of that exact
   commit. Before anyone reads it, the report the agent handed in is held against it.
   $ asdk agent-report check DEMO-001 --file <demo>/reply-1.txt
-    agent report of DEMO-001 at 0795427ad6b8: ISSUES (the agent says: completed)
+    agent report of DEMO-001 at 19517449139a: ISSUES (the agent says: completed)
       issue  the change touches a file that changed_files leaves out: src/server.mjs
       issue  the change touches a file that changed_files leaves out: src/todos.mjs
       issue  the change touches a file that changed_files leaves out: test/scenarios/DEMO-001-AC2.json
@@ -70,14 +70,18 @@ run):
 
 4. The agent sends its report again, whole, and the change goes in
   $ asdk agent-report check DEMO-001 --file <demo>/reply-2.txt
-    agent report of DEMO-001 at 0795427ad6b8: PASS (the agent says: completed)
-  A person reviews the commit. In this demo the script answers for the person.
-  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 0795427ad6b8eaafa295b4909721b565baf95ca8
-    recorded review pass for DEMO-001 at 0795427ad6b8
+    agent report of DEMO-001 at 19517449139a: PASS (the agent says: completed)
+  The person who reviews gets one page for the commit: why it is theirs, what was not
+  checked, the change with the risky file first. Here the script answers for the person.
+  $ asdk review page --task DEMO-001
+    a page for the reviewer of 19517449139a: <demo>/person/.agentic-metrics/reviews/demo-api/DEMO-001/19517449139a-page.html
+    not checked: nothing was found
+  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 19517449139a43f2d209a59541fb881e12248529
+    recorded review pass for DEMO-001 at 19517449139a
   $ asdk wt finish DEMO-001
-    gate G2 on 0795427ad6b8
+    gate G2 on 19517449139a
     result: pass
-    merged 0795427ad6b8 as 2f305b0559d7; worktree and branch removed
+    merged 19517449139a as 58c23e2ee574; worktree and branch removed
   => Merged: the commit that was gated and reviewed, and no other.
 ```
 <!-- demo:end -->
@@ -94,6 +98,7 @@ To make the same flow with Claude Code as the agent, follow
 | make a risky change look small | raises the risk by the paths the change touches; the merge policy asks for more reviews as the risk rises | `.asdk/risk-paths.json`, `.asdk/gates.json` |
 | report something other than what it did | holds its report against the commit, the files, the brief and the recorded checks | `asdk agent-report check` |
 | pass its tests and still not work | starts the application, drives scenarios against it and keeps the evidence with its hash | `asdk verify run` |
+| be handed to a person as a raw diff | writes one page for the commit: what is asked, why a person, what was not checked, the change with the risky files first; the commands come last ([example](examples/review-page/)) | `asdk review page`, written by `asdk wt finish` |
 | be reviewed by a reviewer that guesses | runs a reviewer agent on the exact commit; a finding to act on counts once the reproduction it gives has been run | `asdk review` |
 | repeat a mistake | turns the mistake into a rule that the gate checks | `asdk rules` |
 | use the most expensive model for everything | picks model and effort by plan, risk and role | `asdk profile` |

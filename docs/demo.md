@@ -128,6 +128,10 @@ asdk wt finish DEMO-001
 ```
 
 The second `wt finish` gates the same commit again and merges it with `--no-ff`.
+When `wt finish` stops for your review it also writes a page for that commit and
+prints where it is: why the commit is yours to review, what was not checked, and
+the change with the risky files first. Open it in a browser.
+
 If Claude Code is still open in the worktree (step 4), Windows does not let the
 folder be removed: `wt finish` says that the change is merged and the worktree
 was left, and ends well. The folder is removed at the next `wt new`, `wt list`

@@ -5,6 +5,25 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### A page for the reviewer (R4)
+
+- New: `asdk review page --task <ID> [--json]`. One page for the commit a
+  person is asked to review: what is asked, why a person, **what was not
+  checked**, what reviewer agents found and proved, the change with the files a
+  risk rule names first, what machines checked, what the agent said, how the
+  task went, and the commands last. `asdk wt finish` writes it when it stops
+  for a missing or failed review or for a file outside the scope, and prints
+  where it is ([ADR-0012](docs/adr/0012-review-page.md)).
+- The page is one HTML file with no script and nothing loaded; every text from
+  an agent, a file or a commit is escaped. Headings are in English or
+  Traditional Chinese by the review language of the project.
+- The answer of `asdk agent-report check` is kept beside the gate summaries of
+  the commit (issues with their details, and the report), in the kit's folder.
+  Its event is as before.
+- `npm run demo` writes the page in its fourth scene.
+  [`examples/review-page/`](examples/review-page/) has it in both languages.
+- Not measured: whether a review goes faster with the page.
+
 ### Counted without a person (R3)
 
 - A merge records how large the change is: files, lines added and deleted, and

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSandbox, git, runNode } from './helpers/sandbox.mjs';
+import { renderPage } from '../governance/review/page-html.mjs';
 import { tellStory } from '../tools/lib/demo-story.mjs';
 
 const KIT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,18 @@ test('the story: three changes are stopped, each by what it says, and one is mer
   assert.ok(after(full, 'What is left').some((line) => /^ {4}versions sent back: +2$/.test(line)) && after(full, 'What is left').some((line) => /^ {4}a person was asked: +1 time$/.test(line)));
   assert.ok(after(full, 'What is left').some((line) => /^ {4}data quality: +Missing \(/.test(line)));
 
+  // The page the person was given for the commit: the risky file first, nothing found unchecked.
+  const { page } = story;
+  assert.deepEqual([page.stops.map((s) => s.kind), page.gaps, page.files[0].path, page.risk.effective, page.check.verdict, page.course.sent_back], [['reviews_missing'], [], 'src/server.mjs', 'medium', 'PASS', 2]);
+  assert.ok(full.some((line) => /^ {4}a page for the reviewer of [0-9a-f]{12}: <demo>.+-page\.html$/.test(line)) && full.includes('    not checked: nothing was found'));
+  // The example pages in the repository are that page, the hashes and the times of their own run aside.
+  const maskPage = (html) => html.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>').replace(/[0-9a-f]{12,}/g, '<hash>').replace(/<td>\d+\.\d<\/td>/g, '<td>n</td>');
+  for (const language of ['en', 'zh-TW']) {
+    const file = path.join(KIT, 'examples', 'review-page', `DEMO-001.${language}.html`);
+    assert.equal(maskPage(readFileSync(file, 'utf8')), maskPage(`${renderPage({ ...page, language })}${String.fromCharCode(10)}`), `${file} is not the page of the demo; run "node tools/make-review-example.mjs"`);
+    assert.equal(/(?<![A-Za-z])[A-Za-z]:[\\/](?!\/)|\/home\/|\/Users\//.test(readFileSync(file, 'utf8')), false, `${file} shows a path of a machine`);
+  }
+
   // The short telling says nothing the full one does not.
   const own = 'This is the short telling';
   assert.ok(short.length < full.length);
@@ -100,7 +113,7 @@ test('the story: three changes are stopped, each by what it says, and one is mer
   // It lived in its own home: the home it was started with has no record and no settings.
   assert.equal(existsSync(path.join(sb.home, '.agentic-metrics')), false);
   assert.equal(existsSync(path.join(sb.home, '.claude')), false);
-  assert.ok(existsSync(path.join(root, 'home', '.agentic-metrics')));
+  assert.ok(existsSync(path.join(root, 'person', '.agentic-metrics')));
 });
 
 test('npm run demo -- --short: prints the short telling without colour, and leaves no folder behind', (t) => {

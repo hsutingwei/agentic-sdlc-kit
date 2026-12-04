@@ -18,7 +18,7 @@
 // the reviews do (ADR-0010). Nothing here needs a model either.
 
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean } from '../../core/git.mjs';
@@ -171,6 +171,8 @@ export function checkReport({ taskId, report, brief = null, head = null, changed
  * gate run on it, by kind, and checks recorded on it outside a gate (`asdk verify
  * run --record`). A kind with several steps in one gate run is as good as its worst.
  */
+const stamp = (d) => d.toISOString().split('-').join('').split(':').join('').split('.')[0] + 'Z';
+
 export function recordedResults(env, { projectId, sha, verifications = [] }) {
   const found = [];
   const dir = dataPath(env, 'gates', projectId, sha);
@@ -229,6 +231,12 @@ export function checkTaskReport(env, { taskId, text, record = true, now }) {
     clean: isClean(marker.path, env),
   });
   if (record) {
+    // The whole answer is kept beside the gate summaries of the commit, for the page a reviewer
+    // reads: which sentence of the report disagrees, and what the agent said of each criterion.
+    // The event below keeps the verdict and the counts only, as before.
+    const kept = dataPath(env, 'agent-reports', project.id, head, `check-${stamp(now ?? new Date())}.json`);
+    mkdirSync(path.dirname(kept), { recursive: true });
+    writeFileSync(kept, `${JSON.stringify({ schema_version: 1, task_id: taskId, head_sha: head, checked_at: (now ?? new Date()).toISOString(), ...result, candidates, report: report ?? null }, null, 2)}${String.fromCharCode(10)}`);
     appendEvent(
       env,
       makeEvent(

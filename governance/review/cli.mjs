@@ -1,6 +1,7 @@
 // asdk review run --task <ID> [--count <n>] [--claude <path>] [--no-prove] [--json]
 // asdk review show --task <ID> [--sha <commit>]
 // asdk review list --task <ID>
+// asdk review page --task <ID> [--json]
 
 import { existsSync, readFileSync } from 'node:fs';
 import { parse, requireOption } from '../../core/cli.mjs';
@@ -11,12 +12,14 @@ import { dataPath } from '../../collector/lib/paths.mjs';
 import { findProject, loadConfig } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { loadTaskRecords } from '../../collector/lib/tasks.mjs';
+import { writeReviewPage } from './page.mjs';
 import { runReview } from './run.mjs';
 
 const RUN = 'asdk review run --task <ID> [--count <n>] [--claude <path>] [--no-prove] [--json]';
 const SHOW = 'asdk review show --task <ID> [--sha <commit>]';
 const LIST = 'asdk review list --task <ID>';
-const USAGE = `${RUN} | ${SHOW} | ${LIST}`;
+const PAGE = 'asdk review page --task <ID> [--json]';
+const USAGE = `${RUN} | ${SHOW} | ${LIST} | ${PAGE}`;
 
 function taskOf(env, id) {
   const task = loadTaskRecords(env).get(id);
@@ -72,6 +75,16 @@ export async function runReviewCommand(argv, { env, out }) {
     for (const r of task.review_runs) {
       const cost = typeof r.cost_usd === 'number' ? ` USD ${r.cost_usd.toFixed(2)}` : '';
       out(`${r.ts}\t${r.sha?.slice(0, 12)}\treviewer ${r.reviewer}\t${r.model} ${r.effort}\t${r.status === 'done' ? `${r.decision}${r.proven ? `, ${r.proven} proven` : ''}` : r.status}${cost}`);
+    }
+    return 0;
+  }
+  if (sub === 'page') {
+    const { values } = parse(rest, { task: { type: 'string' }, json: { type: 'boolean' } }, { usage: PAGE });
+    const { file, model } = writeReviewPage(env, { taskId: requireOption(values, 'task', PAGE) });
+    if (values.json) out(JSON.stringify({ file, head_sha: model.head, stops: model.stops.map((s) => s.kind), gaps: model.gaps.map((g) => g.kind) }));
+    else {
+      out(`a page for the reviewer of ${model.head.slice(0, 12)}: ${file}`);
+      out(model.gaps.length ? `not checked: ${model.gaps.length} thing(s), listed at its top` : 'not checked: nothing was found');
     }
     return 0;
   }

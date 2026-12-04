@@ -44,7 +44,7 @@ const review = (result, executor, sha = SHA) => ({ check: 'review', result, exec
 const need = (reviews) => ({ any: 0, agent: 0, human: 0, ...reviews });
 
 test('reviews count only on the exact commit, by executor', () => {
-  assert.deepEqual(reviewStatus([], SHA, need({})), { ok: true, missing: [], blocked: false, passes: 0 });
+  assert.deepEqual(reviewStatus([], SHA, need({})), { ok: true, missing: [], short: { agent: 0, human: 0, any: 0 }, blocked: false, passes: 0 });
   const st = reviewStatus([review('pass', 'agent', OTHER), { check: 'integration', result: 'pass', executor: 'script', sha: SHA }], SHA, need({ any: 1 }));
   assert.deepEqual(st.missing, ['1 review(s) by an agent or a human']);
   assert.equal(reviewStatus([review('pass', 'human')], SHA, need({ any: 1 })).ok, true);
@@ -55,6 +55,7 @@ test('reviews count only on the exact commit, by executor', () => {
   assert.equal(reviewStatus([review('pass', 'agent'), review('pass', 'human')], SHA, high).ok, true);
   // Owed agent and human reviews also count toward the total.
   assert.deepEqual(reviewStatus([], SHA, need({ any: 3, agent: 1 })).missing, ['1 agent review(s)', '2 review(s) by an agent or a human']);
+  assert.deepEqual(reviewStatus([], SHA, need({ any: 3, agent: 1 })).short, { agent: 1, human: 0, any: 2 }, 'the same, as numbers for a page in another language');
 });
 
 test('a failing review blocks until a human passes the commit after it', () => {

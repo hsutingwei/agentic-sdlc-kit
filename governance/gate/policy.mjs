@@ -61,7 +61,7 @@ export function mergeRule(config, risk, verifiers = VERIFIERS_WITHOUT_PROFILE) {
 
 /**
  * Whether the reviews recorded on `sha` satisfy `need`.
- * @returns {{ ok: boolean, missing: string[], blocked: boolean, passes: number }}
+ * @returns {{ ok: boolean, missing: string[], short: { agent: number, human: number, any: number }, blocked: boolean, passes: number }}
  */
 export function reviewStatus(verifications, sha, need) {
   const onCommit = verifications.filter((v) => v.check === 'review' && v.sha === sha);
@@ -78,7 +78,7 @@ export function reviewStatus(verifications, sha, need) {
   if (shortAgent) missing.push(`${shortAgent} agent review(s)`);
   if (shortHuman) missing.push(`${shortHuman} human review(s)`);
   if (shortAny) missing.push(`${shortAny} review(s) by an agent or a human`);
-  return { ok: !blocked && missing.length === 0, missing, blocked, passes: passes.length };
+  return { ok: !blocked && missing.length === 0, missing, short: { agent: shortAgent, human: shortHuman, any: shortAny }, blocked, passes: passes.length };
 }
 
 /** Whether a person accepted `sha`: their latest review of that commit passed. */

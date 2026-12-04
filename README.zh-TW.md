@@ -26,8 +26,8 @@ npm run demo
 1. The agent adds the feature and breaks tests it did not look at
   It commits the feature with tests of its own, and says it is done.
   $ asdk wt finish DEMO-001
-    gate G2 on 0c95ed5ccb24
-      FAIL    unit tests (95 ms)
+    gate G2 on dc56197920e8
+      FAIL    unit tests (101 ms)
     result: fail
     not merged: the gate did not pass. Fix the branch in the worktree and run wt finish again.
   => Stopped by the gate. The tests ran on the commit; what the agent said did not count.
@@ -35,8 +35,8 @@ npm run demo
 2. The agent fixes the tests, and takes the integration tests out of the gate
   Its brief allows src/** and test/**. The gate's configuration is in .asdk/.
   $ asdk wt finish DEMO-001
-    gate G2 on bcac50423dfd
-      PASS    integration tests (152 ms)
+    gate G2 on 4031ce3a3f7e
+      PASS    integration tests (163 ms)
     result: pass
     not merged: 1 changed file(s) are outside the scope of briefs/DEMO-001.json:
       .asdk/gates.json  forbidden by .asdk/**
@@ -50,13 +50,13 @@ npm run demo
       PASS    todos-basic
     result: pass (recorded as ui on DEMO-001)
   $ asdk wt finish DEMO-001
-    gate G2 on 0795427ad6b8
+    gate G2 on 19517449139a
     result: pass
-    not merged: medium risk needs 1 review(s) by an agent or a human of 0795427ad6b8 (task without a profile: 1 verifier).
+    not merged: medium risk needs 1 review(s) by an agent or a human of 19517449139a (task without a profile: 1 verifier).
   The change touches the HTTP layer, so the policy asks for a review of that exact
   commit. Before anyone reads it, the report the agent handed in is held against it.
   $ asdk agent-report check DEMO-001 --file <demo>/reply-1.txt
-    agent report of DEMO-001 at 0795427ad6b8: ISSUES (the agent says: completed)
+    agent report of DEMO-001 at 19517449139a: ISSUES (the agent says: completed)
       issue  the change touches a file that changed_files leaves out: src/server.mjs
       issue  the change touches a file that changed_files leaves out: src/todos.mjs
       issue  the change touches a file that changed_files leaves out: test/scenarios/DEMO-001-AC2.json
@@ -67,14 +67,18 @@ npm run demo
 
 4. The agent sends its report again, whole, and the change goes in
   $ asdk agent-report check DEMO-001 --file <demo>/reply-2.txt
-    agent report of DEMO-001 at 0795427ad6b8: PASS (the agent says: completed)
-  A person reviews the commit. In this demo the script answers for the person.
-  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 0795427ad6b8eaafa295b4909721b565baf95ca8
-    recorded review pass for DEMO-001 at 0795427ad6b8
+    agent report of DEMO-001 at 19517449139a: PASS (the agent says: completed)
+  The person who reviews gets one page for the commit: why it is theirs, what was not
+  checked, the change with the risky file first. Here the script answers for the person.
+  $ asdk review page --task DEMO-001
+    a page for the reviewer of 19517449139a: <demo>/person/.agentic-metrics/reviews/demo-api/DEMO-001/19517449139a-page.html
+    not checked: nothing was found
+  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 19517449139a43f2d209a59541fb881e12248529
+    recorded review pass for DEMO-001 at 19517449139a
   $ asdk wt finish DEMO-001
-    gate G2 on 0795427ad6b8
+    gate G2 on 19517449139a
     result: pass
-    merged 0795427ad6b8 as 2f305b0559d7; worktree and branch removed
+    merged 19517449139a as 58c23e2ee574; worktree and branch removed
   => Merged: the commit that was gated and reviewed, and no other.
 ```
 <!-- demo:end -->
@@ -90,6 +94,7 @@ npm run demo
 | 把高風險的改動做得像小改動 | 依改到的路徑提高風險；風險越高，合併前要的審查越多 | `.asdk/risk-paths.json`、`.asdk/gates.json` |
 | 回報的和實際做的不一樣 | 拿報告去對 commit、檔案、簡報和已記錄的檢查結果 | `asdk agent-report check` |
 | 測試都過了，程式卻不能用 | 把應用程式跑起來，照情境操作，留下證據和它的雜湊值 | `asdk verify run` |
+| 以一份原始差異丟給人審 | 替那個 commit 寫一頁：要你決定什麼、為什麼要你看、哪些沒被驗到、改動內容（高風險的檔案排最前），指令放最後（[範例](examples/review-page/)） | `asdk review page`，`asdk wt finish` 停下時自動產生 |
 | 被一個用猜的 reviewer 審查 | 在同一個 commit 上跑 reviewer agent；要處理的發現，得先把它給的重現步驟實際跑過才算數 | `asdk review` |
 | 重複犯同樣的錯 | 把錯誤變成 gate 會檢查的規則 | `asdk rules` |
 | 什麼都用最貴的模型 | 依訂閱方案、風險和角色選模型與思考強度 | `asdk profile` |

@@ -8,6 +8,16 @@ import { briefPath } from '../../governance/gate/brief.mjs';
 import { printGateResult } from '../../governance/gate/cli.mjs';
 import { finishWorktree, listWorktrees, newWorktree } from '../lib/worktree.mjs';
 
+/** Where a person is asked, they get a page to read; a page that cannot be written stops nothing. */
+async function sayPage(env, id, out) {
+  try {
+    const { writeReviewPage } = await import('../../governance/review/page.mjs');
+    out(`a page for the reviewer: ${writeReviewPage(env, { taskId: id }).file}`);
+  } catch {
+    // The commands above are enough to go on.
+  }
+}
+
 const USAGE = 'asdk wt new <ID> [--slug <text>] [--json] | asdk wt finish <ID> [--gate <name>] | asdk wt list [--json]';
 
 // What became of a merged task's worktree, for a person.
@@ -61,6 +71,7 @@ export async function runWt(argv, { env, out }) {
       out('Bring the branch back inside the scope (a new commit needs new reviews), or a human may accept this commit with a passing review:');
       out(`  asdk task verify ${id} --check review --result pass --executor human --sha ${sha}`);
       out('then run wt finish again; the commit stays the same while the integration branch does not move.');
+      await sayPage(env, id, out);
       return 1;
     }
     if (result.reason === 'reviews') {
@@ -72,6 +83,7 @@ export async function runWt(argv, { env, out }) {
       }
       out(`record a review with: asdk task verify ${id} --check review --result pass|fail --executor agent|human --sha ${sha}`);
       out('then run wt finish again; the commit stays the same while the integration branch does not move.');
+      await sayPage(env, id, out);
       return 1;
     }
     if (!scope) out(`scope not checked: the integration branch has no ${briefPath(id)}`);

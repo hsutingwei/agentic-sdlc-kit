@@ -9,19 +9,25 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { startable } from '../../core/command.mjs';
 import { usageError } from '../../core/errors.mjs';
+import { integrationBranch } from '../../core/project.mjs';
 import { git, headSha, isClean, repoInfo, tryGit } from '../../core/git.mjs';
 import { validateContract } from '../../core/validate.mjs';
 import { dataPath } from '../../collector/lib/paths.mjs';
-import { resolveProject } from '../../collector/lib/registry.mjs';
+import { findProject, loadConfig, resolveProject } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
 import { CHECKS, loadTaskRecords, verifyTask } from '../../collector/lib/tasks.mjs';
+import { denySyncCheck, referencesCheck } from './checks.mjs';
+import { validateMergePolicy } from './policy.mjs';
+import { rulesStep } from './rules.mjs';
+import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from './risk.mjs';
 
 const CONFIG_FILE = path.join('.asdk', 'gates.json');
 const KINDS = ['lint', 'build', 'unit', 'integration', 'ui', 'static'];
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-const BUILTINS = { 'syntax-check': syntaxCheck };
+const BUILTINS = { 'syntax-check': syntaxCheck, 'clean-tree': cleanTree, references: referencesCheck, 'deny-sync': denySyncCheck, rules: rulesStep };
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 
 export function loadGateConfig(top) {
@@ -29,7 +35,7 @@ export function loadGateConfig(top) {
   if (!existsSync(file)) throw usageError(`no gate configuration at ${CONFIG_FILE}`);
   let config;
   try {
-    config = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    config = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch (err) {
     throw usageError(`${CONFIG_FILE} is not valid JSON: ${err.message}`);
   }
@@ -58,7 +64,9 @@ export function loadGateConfig(top) {
       if (push[key] !== undefined && !/^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(push[key])) fail(`push_check: "${key}" has invalid characters`);
     }
     if (push.runners !== undefined && (!Array.isArray(push.runners) || !push.runners.every((r) => NAME.test(r)))) fail('push_check: "runners" must be a list of runner ids');
+    if (push.block !== undefined && typeof push.block !== 'boolean') fail('push_check: "block" must be true or false');
   }
+  if (config.merge_policy !== undefined) validateMergePolicy(config.merge_policy, config.gates, fail);
   return config;
 }
 
@@ -66,7 +74,7 @@ export function loadGateConfig(top) {
 export function pushCheckConfig(config) {
   const push = config.push_check;
   if (!push) return null;
-  return { remote: push.remote ?? 'origin', branch: push.branch ?? 'main', gate: push.gate, runners: push.runners ?? null };
+  return { remote: push.remote ?? 'origin', branch: push.branch ?? 'main', gate: push.gate, runners: push.runners ?? null, block: push.block === true };
 }
 
 /** Child environment for gate steps: an outer node --test must not capture the step's own test run. */
@@ -86,19 +94,31 @@ function syntaxCheck({ cwd, env }) {
   return { status: failed.length ? 1 : 0, output: failed.length ? failed.join('\n\n') : `${files.length} files OK` };
 }
 
+/** A release gate verifies exactly what is committed: any uncommitted or untracked file fails it. */
+function cleanTree({ cwd, env }) {
+  const changes = git(['status', '--porcelain', '--untracked-files=all'], { cwd, env }).split(/\r?\n/).filter(Boolean);
+  if (changes.length === 0) return { status: 0, output: 'working tree clean' };
+  const list = changes.slice(0, 20).join('\n');
+  return { status: 1, output: `${changes.length} uncommitted or untracked file(s); commit or remove them, then run the gate again:\n${list}` };
+}
+
 function runStep(step, { cwd, env }) {
   if (step.builtin) {
     const r = BUILTINS[step.builtin]({ cwd, env });
     return { result: r.status === 0 ? 'pass' : 'fail', exit_code: r.status, output: r.output };
   }
   const [cmd, ...args] = step.run;
-  const r = spawnSync(cmd === 'node' ? process.execPath : cmd, args, {
+  // No shell reads the step: on Windows a batch file (npm, pnpm, yarn) is given to cmd.exe as one command.
+  const start = startable(cmd, args, { cwd, env });
+  if (start.error) return { result: 'error', exit_code: null, output: `could not run ${cmd}: ${start.error}` };
+  const r = spawnSync(start.command, start.args, {
     cwd,
     env,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     timeout: step.timeout_ms ?? DEFAULT_TIMEOUT_MS,
     windowsHide: true,
+    ...start.options,
   });
   if (r.error) return { result: 'error', exit_code: null, output: `could not run ${cmd}: ${r.error.message}` };
   return { result: r.status === 0 ? 'pass' : 'fail', exit_code: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
@@ -108,13 +128,16 @@ const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z'
 
 /**
  * Runs one gate in the repository that contains `cwd`.
- * @returns {{ summary: object, file: string, outputs: Record<string, string> }}
+ * @returns {{ summary: object, file: string, outputs: Record<string, string>, risk_matches: Array<{ path: string, risk: string, reason?: string }> }}
  */
-export function runGate(env, { gate, cwd, taskId, record = false, runner, now = () => new Date() }) {
+export function runGate(env, { gate, cwd, taskId, record = false, runner, rulesFrom, now = () => new Date() }) {
   const repo = repoInfo(cwd, env);
   if (!repo) throw usageError('not inside a git repository');
   const top = repo.toplevel;
-  const config = loadGateConfig(top);
+  // Gates and risk rules come from `rulesFrom` when given (wt finish passes the
+  // integration branch checkout), so a branch cannot loosen the rules it is judged by.
+  const rulesTop = rulesFrom ?? top;
+  const config = loadGateConfig(rulesTop);
   const gateConfig = config.gates[gate];
   if (!gateConfig) throw usageError(`unknown gate "${gate}" (configured: ${Object.keys(config.gates).join(', ')})`);
 
@@ -132,10 +155,11 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, now = 
 
   const head = headSha(top, env);
   if (!head) throw usageError('the repository has no commits yet');
-  const baseBranch = config.integration_branch ?? 'dev';
+  const baseBranch = integrationBranch(rulesTop, findProject(loadConfig(env), project.project_id));
   const base = tryGit(['rev-parse', '--verify', '-q', `refs/heads/${baseBranch}`], { cwd: top, env });
   const runnerId = runner ?? config.runner_id ?? 'local';
   if (!NAME.test(runnerId)) throw usageError(`invalid runner id "${runnerId}"`);
+  const minimum = pathMinimum(loadRiskPaths(rulesTop), changedPaths(top, env, { base: base.ok ? base.stdout.trim() : null, head }));
 
   const startedAt = now();
   const treeClean = isClean(top, env);
@@ -167,8 +191,8 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, now = 
     base_branch: baseBranch,
     ...(base.ok ? { base_sha: base.stdout.trim() } : {}),
     tree_clean: treeClean,
-    // Path-based minimum risk arrives with risk-paths.json; until then it adds nothing.
-    risk: { ...(declared ? { declared } : {}), path_minimum: 'low', effective: declared ?? 'low' },
+    // Changed paths can raise the declared risk, never lower it.
+    risk: { ...(declared ? { declared } : {}), path_minimum: minimum.risk, effective: declared ? higherRisk(declared, minimum.risk) : minimum.risk },
     steps,
     result,
     runner: { id: runnerId },
@@ -192,7 +216,7 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, now = 
         project_source: project.project_source,
         task_id: task?.task_id,
         worktree: project.worktree ?? undefined,
-        data: { gate, result, head_sha: head, tree_clean: treeClean, runner: runnerId },
+        data: { gate, result, head_sha: head, tree_clean: treeClean, runner: runnerId, duration_ms: finishedAt.getTime() - startedAt.getTime() },
       },
       finishedAt,
     ),
@@ -200,5 +224,5 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, now = 
   if (record) {
     verifyTask(env, { taskId: task.task_id, check: gateConfig.verifies, result, executor: 'script', sha: head, gate, source: 'gate', now: finishedAt });
   }
-  return { summary, file, outputs };
+  return { summary, file, outputs, risk_matches: minimum.matches };
 }

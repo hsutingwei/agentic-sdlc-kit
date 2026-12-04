@@ -13,6 +13,7 @@
   },
   "scripts": {
     "test": "node tools/run-tests.mjs",
+    "demo": "node tools/demo.mjs",
     "hooks:install": "git config core.hooksPath tools/hooks",
     "validate": "node core/validate-cli.mjs"
   }

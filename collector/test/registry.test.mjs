@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
-import { configPath, loadConfig, normalizePath, registerProject, resolveProject, worktreeRoot } from '../lib/registry.mjs';
+import { configPath, ensureRegistered, loadConfig, normalizePath, registerProject, resolveProject, worktreeRoot } from '../lib/registry.mjs';
 
 test('a missing config is an empty registry', (t) => {
   const sb = createSandbox(t, 'reg-empty');
@@ -73,7 +73,7 @@ test('a worktree outside the root is traced back through the git common director
 test('worktree root defaults to ~/wt and honours ~ in config', (t) => {
   const sb = createSandbox(t, 'reg-wtroot');
   assert.equal(worktreeRoot(sb.env, { projects: [] }), path.join(sb.home, 'wt'));
-  assert.equal(worktreeRoot(sb.env, { projects: [], worktrees: { root: '~/trees' } }), path.join(sb.home, 'trees'));
+  assert.equal(worktreeRoot(sb.env, { projects: [], worktrees: { root: '~/trees' } }), path.join(sb.home, 'trees')); // asdk-allow: tests-use-sandbox-home - ~ expands to the sandbox home
 });
 
 test('asdk project add, project list and resolve', (t) => {
@@ -97,4 +97,57 @@ test('asdk project add, project list and resolve', (t) => {
   assert.equal(removed.status, 0, removed.stderr);
   assert.equal(runAsdk(sb, ['project', 'list']).stdout, '');
   assert.equal(runAsdk(sb, ['project', 'remove', 'demo-api']).status, 2);
+});
+
+// A project that says who it is needs no registering by hand.
+
+const OWN = { schema_version: 1, id: 'demo-api', integration_branch: 'dev' };
+const ownFile = (id = 'demo-api') => ({ 'README.md': '# demo', '.asdk/project.json': JSON.stringify({ ...OWN, id }) });
+
+test('a project with a project file is registered when it is first seen, from its main checkout or a worktree', (t) => {
+  const sb = createSandbox(t, 'reg-own');
+  const plain = makeRepo(sb, sb.join('沒有 檔案'));
+  assert.equal(ensureRegistered(sb.env, plain), null);
+  assert.equal(ensureRegistered(sb.env, sb.root), null, 'not a repository');
+  assert.deepEqual(loadConfig(sb.env).projects, []);
+
+  const root = makeRepo(sb, sb.join('示範 專案'), ownFile());
+  const sub = path.join(root, 'src', 'deep');
+  mkdirSync(sub, { recursive: true });
+  assert.deepEqual(ensureRegistered(sb.env, sub), { id: 'demo-api', root, added: true });
+  assert.deepEqual(loadConfig(sb.env).projects, [{ id: 'demo-api', root }]);
+  assert.deepEqual(ensureRegistered(sb.env, root), { id: 'demo-api', root, added: false });
+
+  const wt = sb.join('wt', 'DEMO-001');
+  git(sb, root, 'worktree', 'add', '-q', '-b', 'feat/x', wt);
+  assert.deepEqual(ensureRegistered(sb.env, wt), { id: 'demo-api', root, added: false });
+  assert.equal(loadConfig(sb.env).projects.length, 1);
+  assert.equal(resolveProject(wt, { env: sb.env }).project_id, 'demo-api');
+});
+
+test('an id is never taken from another folder, and a folder keeps the id it was registered with', (t) => {
+  const sb = createSandbox(t, 'reg-conflict');
+  const first = makeRepo(sb, sb.join('first'), ownFile());
+  const second = makeRepo(sb, sb.join('second'), ownFile());
+  ensureRegistered(sb.env, first);
+  assert.deepEqual(ensureRegistered(sb.env, second), { conflict: first, id: 'demo-api', root: second });
+  assert.deepEqual(loadConfig(sb.env).projects, [{ id: 'demo-api', root: first }]);
+
+  const named = makeRepo(sb, sb.join('named'), ownFile('other-name'));
+  registerProject(sb.env, { id: 'by-hand', root: named });
+  assert.deepEqual(ensureRegistered(sb.env, named), { id: 'by-hand', root: named, added: false });
+});
+
+test('any asdk command registers the project it runs in; a project file with a fault stops no command', (t) => {
+  const sb = createSandbox(t, 'reg-cli');
+  const root = makeRepo(sb, sb.join('示範 專案'), ownFile());
+  const resolved = runAsdk(sb, ['resolve'], { cwd: root });
+  assert.equal(resolved.status, 0, resolved.stderr);
+  assert.match(resolved.stdout, /demo-api/);
+  assert.deepEqual(loadConfig(sb.env).projects.map((p) => p.id), ['demo-api']);
+
+  const broken = makeRepo(sb, sb.join('broken'), { 'README.md': '# x', '.asdk/project.json': '{ "id": ' });
+  const list = runAsdk(sb, ['project', 'list'], { cwd: broken });
+  assert.equal(list.status, 0, list.stderr);
+  assert.equal(loadConfig(sb.env).projects.length, 1);
 });

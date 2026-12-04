@@ -16,9 +16,12 @@ import { appendEvent, MANUAL_STREAM, makeEvent, readEvents } from './store.mjs';
 
 export const TASK_TYPES = ['bugfix', 'feature', 'refactor', 'test', 'docs', 'config', 'investigation'];
 export const RISKS = ['low', 'medium', 'high', 'critical'];
-export const CHECKS = ['build', 'unit', 'integration', 'ui', 'acceptance'];
+// `lint` and `static` are what a gate checks in a project that has no tests yet:
+// its run is then a check of the task like any other, and counts for the first pass.
+export const CHECKS = ['build', 'unit', 'integration', 'ui', 'review', 'acceptance', 'lint', 'static'];
 export const RESULTS = ['pass', 'fail', 'error'];
-export const EXECUTORS = ['script', 'human'];
+// agent: a reviewer or verifier agent. Its verdict is recorded, never trusted alone for acceptance.
+export const EXECUTORS = ['script', 'agent', 'human'];
 export const OUTCOMES = ['accepted', 'rejected', 'abandoned', 'deferred'];
 export const COMPLETED_BY = ['ai', 'ai_with_human_fixes', 'human'];
 export const UPDATE_STATES = ['blocked', 'resumed'];
@@ -56,6 +59,8 @@ export function deriveTasks(events) {
       project_id: e.project_id ?? null,
       type: d.type,
       risk: d.risk,
+      profile: d.profile,
+      profile_source: d.profile_source,
       title: d.title,
       estimate_hours: d.estimate_hours,
       fixes: d.fixes ? String(d.fixes).split(',') : [],
@@ -68,6 +73,9 @@ export function deriveTasks(events) {
       worktree: undefined,
       verifications: [],
       gate_runs: [],
+      review_runs: [], // sterile reviewer runs: no hooks fire there, so their usage is in the event
+      refusals: [], // { ts, reason: 'gate' | 'scope' | 'reviews', sha, blocked? }: each time wt finish did not merge
+      size: null, // of the merged change: files, lines_added, lines_deleted, files_<kind>, lines_<kind>
       blocks: [], // { from, to?, reason, waiting_on? }
       escalations: [], // { ts, kind, reason }
       sessions: new Set(),
@@ -85,7 +93,7 @@ export function deriveTasks(events) {
     const d = e.data ?? {};
     switch (e.event) {
       case 'task.verify':
-        t.verifications.push({ ts: e.ts, check: d.check, result: d.result, executor: d.executor, sha: d.sha, gate: d.gate });
+        t.verifications.push({ ts: e.ts, check: d.check, result: d.result, executor: d.executor, sha: d.sha, gate: d.gate, evidence: d.evidence });
         break;
       case 'task.block':
         if (t.status !== 'active') {
@@ -121,8 +129,21 @@ export function deriveTasks(events) {
         t.branch = d.branch;
         t.worktree = e.worktree;
         break;
+      case 'wt.finish': {
+        t.merged_at = e.ts;
+        t.merged_sha = d.head_sha;
+        // A merge recorded before sizes were counted has none.
+        if (Number.isInteger(d.files)) t.size = Object.fromEntries(Object.entries(d).filter(([key]) => key === 'files' || key.startsWith('files_') || key.startsWith('lines_')));
+        break;
+      }
+      case 'wt.refused':
+        t.refusals.push({ ts: e.ts, reason: d.reason, sha: d.head_sha, blocked: d.blocked === true });
+        break;
       case 'gate.run':
-        t.gate_runs.push({ ts: e.ts, gate: d.gate, result: d.result, sha: d.head_sha });
+        t.gate_runs.push({ ts: e.ts, gate: d.gate, result: d.result, sha: d.head_sha, ms: Number.isFinite(d.duration_ms) ? d.duration_ms : null });
+        break;
+      case 'review.run':
+        t.review_runs.push({ ts: e.ts, ...d });
         break;
       default:
         if (e.source === 'hook') {
@@ -143,6 +164,7 @@ export function toContract(t) {
     title: t.title,
     type: t.type,
     risk: t.risk,
+    profile: t.profile,
     status: t.status,
     estimate_hours: t.estimate_hours,
     fixes: t.fixes.length ? t.fixes : undefined,
@@ -203,7 +225,11 @@ const oneOf = (value, allowed, label) => {
   if (!allowed.includes(value)) throw usageError(`${label} must be one of: ${allowed.join(', ')}`);
 };
 
-export function startTask(env, { taskId, cwd, projectId, type, risk, title, estimateHours, fixes = [], now }) {
+/**
+ * Starts a task. `profile` is the plan profile it runs with; `profileSource` says how it was
+ * chosen: manual (--profile) or auto (from the current plan).
+ */
+export function startTask(env, { taskId, cwd, projectId, type, risk, title, estimateHours, fixes = [], profile, profileSource, now }) {
   if (!TASK_ID.test(taskId ?? '')) throw usageError(`invalid task id "${taskId}" (expected something like DEMO-001)`);
   oneOf(type, TASK_TYPES, '--type');
   oneOf(risk, RISKS, '--risk');
@@ -218,6 +244,7 @@ export function startTask(env, { taskId, cwd, projectId, type, risk, title, esti
     title,
     type,
     risk,
+    profile,
     status: 'active',
     estimate_hours: estimateHours,
     fixes,
@@ -238,7 +265,15 @@ export function startTask(env, { taskId, cwd, projectId, type, risk, title, esti
           project_id: project.project_id,
           project_source: project.project_source,
           task_id: taskId,
-          data: { type, risk, title, estimate_hours: estimateHours, fixes: fixes.length ? fixes.join(',') : undefined },
+          data: {
+            type,
+            risk,
+            title,
+            estimate_hours: estimateHours,
+            fixes: fixes.length ? fixes.join(',') : undefined,
+            profile,
+            profile_source: profile ? (profileSource ?? 'manual') : undefined,
+          },
         },
         now,
       ),
@@ -246,19 +281,23 @@ export function startTask(env, { taskId, cwd, projectId, type, risk, title, esti
   });
 }
 
-export function verifyTask(env, { taskId, check, result, executor, sha, gate, cwd, source = 'cli', now }) {
+/** Records a check on a task. `evidence` is the SHA-256 of an evidence file the check wrote. */
+export function verifyTask(env, { taskId, check, result, executor, sha, gate, evidence, cwd, source = 'cli', now }) {
   oneOf(check, CHECKS, '--check');
   oneOf(result, RESULTS, '--result');
   oneOf(executor, EXECUTORS, '--executor');
   if (check === 'acceptance' && executor !== 'human') throw ruleError('acceptance can only be recorded by a human (--executor human)');
   const commit = sha ?? (cwd ? headSha(cwd, env) : null);
   if (commit && !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(commit)) throw usageError(`--sha must be a full commit hash`);
+  // A review vouches for one exact commit; without it the merge rules could not use it.
+  if (check === 'review' && !commit) throw usageError('a review needs the commit it reviewed: pass --sha or run it inside the repository');
+  if (evidence !== undefined && !/^[0-9a-f]{64}$/.test(evidence)) throw usageError('evidence must be a SHA-256 hex digest');
 
   return withCollectorLock(env, 'tasks', () => {
     const t = openTask(env, taskId);
     return appendEvent(
       env,
-      makeEvent({ source, event: 'task.verify', project_id: t.project_id, task_id: taskId, data: { check, result, executor, sha: commit ?? undefined, gate } }, now),
+      makeEvent({ source, event: 'task.verify', project_id: t.project_id, task_id: taskId, data: { check, result, executor, sha: commit ?? undefined, gate, evidence } }, now),
     );
   });
 }

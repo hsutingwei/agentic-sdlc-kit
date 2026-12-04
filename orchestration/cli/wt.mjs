@@ -1,12 +1,38 @@
 // asdk wt new <ID> [--slug <text>] [--json]
 // asdk wt finish <ID> [--gate <name>]
+// asdk wt list [--json]
 
 import { parse } from '../../core/cli.mjs';
 import { usageError } from '../../core/errors.mjs';
+import { briefPath } from '../../governance/gate/brief.mjs';
 import { printGateResult } from '../../governance/gate/cli.mjs';
-import { finishWorktree, newWorktree } from '../lib/worktree.mjs';
+import { finishWorktree, listWorktrees, newWorktree } from '../lib/worktree.mjs';
 
-const USAGE = 'asdk wt new <ID> [--slug <text>] [--json] | asdk wt finish <ID> [--gate <name>]';
+/** Where a person is asked, they get a page to read; a page that cannot be written stops nothing. */
+async function sayPage(env, id, out) {
+  try {
+    const { writeReviewPage } = await import('../../governance/review/page.mjs');
+    out(`a page for the reviewer: ${writeReviewPage(env, { taskId: id }).file}`);
+  } catch {
+    // The commands above are enough to go on.
+  }
+}
+
+const USAGE = 'asdk wt new <ID> [--slug <text>] [--json] | asdk wt finish <ID> [--gate <name>] | asdk wt list [--json]';
+
+// What became of a merged task's worktree, for a person.
+const LEFT = {
+  waiting: 'is still in use and was left',
+  kept: 'was left as it is',
+};
+const LATER = 'It is removed at the next wt new, wt list or task end. Nothing has to be run again.';
+
+function sayCleanup(result, out) {
+  const { cleanup } = result;
+  if (cleanup.state === 'removed') return;
+  out(`the worktree ${LEFT[cleanup.state]}${cleanup.detail ? `: it has ${cleanup.detail}` : ''} (${result.path})`);
+  out(cleanup.state === 'waiting' ? LATER : 'Nothing in it is removed. Take what you need out of it, then delete the folder yourself.');
+}
 
 export async function runWt(argv, { env, out }) {
   const [sub, ...rest] = argv;
@@ -25,13 +51,56 @@ export async function runWt(argv, { env, out }) {
   if (sub === 'finish') {
     const { values, positionals } = parse(rest, { gate: { type: 'string' } }, { positionals: 1, usage: USAGE });
     if (positionals.length !== 1) throw usageError(`usage: ${USAGE}`);
-    const result = finishWorktree(env, { taskId: positionals[0], gate: values.gate ?? 'G1' });
+    const id = positionals[0];
+    const result = finishWorktree(env, { taskId: id, gate: values.gate });
+    if (result.already) {
+      out(`${id} is merged already: ${result.head_sha.slice(0, 12)} as ${result.merge_sha.slice(0, 12)}${result.cleanup.state === 'removed' ? '; worktree and branch removed' : ''}`);
+      sayCleanup(result, out);
+      return 0;
+    }
     printGateResult(result.gate, out);
-    if (!result.merged) {
+    if (result.reason === 'gate') {
       out('not merged: the gate did not pass. Fix the branch in the worktree and run wt finish again.');
       return 1;
     }
-    out(`merged ${result.head_sha.slice(0, 12)} as ${result.merge_sha.slice(0, 12)}; worktree and branch removed`);
+    const { scope } = result;
+    if (result.reason === 'scope') {
+      const sha = result.head_sha;
+      out(`not merged: ${scope.outside.length} changed file(s) are outside the scope of ${briefPath(id)}:`);
+      for (const o of scope.outside) out(`  ${o.path}  ${o.reason === 'forbidden' ? `forbidden by ${o.glob}` : 'not in the allowed paths'}`);
+      out('Bring the branch back inside the scope (a new commit needs new reviews), or a human may accept this commit with a passing review:');
+      out(`  asdk task verify ${id} --check review --result pass --executor human --sha ${sha}`);
+      out('then run wt finish again; the commit stays the same while the integration branch does not move.');
+      await sayPage(env, id, out);
+      return 1;
+    }
+    if (result.reason === 'reviews') {
+      const { reviews, risk, head_sha: sha } = result;
+      if (reviews.blocked) out(`not merged: a review of ${sha.slice(0, 12)} failed. Fix the branch (a new commit needs new reviews), or a human may overrule it with a passing review of this commit.`);
+      else {
+        const basis = result.rule.from_profile ? (result.profile ? ` (verifiers from profile ${result.profile})` : ' (task without a profile: 1 verifier)') : '';
+        out(`not merged: ${risk.effective} risk needs ${reviews.missing.join(' and ')} of ${sha.slice(0, 12)}${basis}.`);
+      }
+      out(`record a review with: asdk task verify ${id} --check review --result pass|fail --executor agent|human --sha ${sha}`);
+      out('then run wt finish again; the commit stays the same while the integration branch does not move.');
+      await sayPage(env, id, out);
+      return 1;
+    }
+    if (!scope) out(`scope not checked: the integration branch has no ${briefPath(id)}`);
+    else if (result.scope_accepted) out(`${scope.outside.length} changed file(s) outside the brief's scope were accepted by a human review: ${scope.outside.map((o) => o.path).join(', ')}`);
+    out(`merged ${result.head_sha.slice(0, 12)} as ${result.merge_sha.slice(0, 12)}${result.cleanup.state === 'removed' ? '; worktree and branch removed' : ''}`);
+    sayCleanup(result, out);
+    return 0;
+  }
+  if (sub === 'list') {
+    const { values } = parse(rest, { json: { type: 'boolean' } }, { usage: USAGE });
+    const list = listWorktrees(env);
+    if (values.json) out(JSON.stringify(list));
+    else if (list.length === 0) out('no worktrees');
+    else {
+      const says = { open: 'open', waiting: 'merged, waiting to be removed', kept: 'merged, left as it is' };
+      for (const w of list) out(`${w.project_id}  ${w.task_id}  ${says[w.state]}${w.detail ? ` (${w.detail})` : ''}  ${w.branch}  ${w.path}`);
+    }
     return 0;
   }
   throw usageError(`usage: ${USAGE}`);

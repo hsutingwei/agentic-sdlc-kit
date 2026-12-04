@@ -1,14 +1,44 @@
 {
   "schema_version": 1,
   "runner_id": "local",
-  "integration_branch": "dev",
+  "merge_policy": {
+    "low": { "gate": "G1" },
+    "medium": { "gate": "G2", "reviews": { "any": "profile" } },
+    "high": { "gate": "G2", "reviews": { "agent": 1, "human": 1 } },
+    "critical": { "gate": "G2", "reviews": { "agent": 1, "human": 1 } }
+  },
   "gates": {
     "G1": {
       "description": "Fast gate: syntax check and unit tests.",
       "verifies": "unit",
       "steps": [
         { "name": "syntax check", "kind": "lint", "builtin": "syntax-check" },
-        { "name": "unit tests", "kind": "unit", "run": ["node", "--test"] }
+        { "name": "rules from mistakes", "kind": "lint", "builtin": "rules" },
+        { "name": "unit tests", "kind": "unit", "run": ["node", "--test", "test/unit/**/*.test.mjs"] }
+      ]
+    },
+    "G2": {
+      "description": "Full gate: G1 plus agent configuration checks and the HTTP integration tests.",
+      "verifies": "integration",
+      "steps": [
+        { "name": "syntax check", "kind": "lint", "builtin": "syntax-check" },
+        { "name": "rules from mistakes", "kind": "lint", "builtin": "rules" },
+        { "name": "agent references", "kind": "static", "builtin": "references" },
+        { "name": "deny rules in sync", "kind": "static", "builtin": "deny-sync" },
+        { "name": "unit tests", "kind": "unit", "run": ["node", "--test", "test/unit/**/*.test.mjs"] },
+        { "name": "integration tests", "kind": "integration", "run": ["node", "--test", "test/integration/**/*.test.mjs"] }
+      ]
+    },
+    "G3": {
+      "description": "Release gate: a clean working tree, then everything G2 runs, on the commit to be pushed.",
+      "steps": [
+        { "name": "clean tree", "kind": "static", "builtin": "clean-tree" },
+        { "name": "syntax check", "kind": "lint", "builtin": "syntax-check" },
+        { "name": "rules from mistakes", "kind": "lint", "builtin": "rules" },
+        { "name": "agent references", "kind": "static", "builtin": "references" },
+        { "name": "deny rules in sync", "kind": "static", "builtin": "deny-sync" },
+        { "name": "unit tests", "kind": "unit", "run": ["node", "--test", "test/unit/**/*.test.mjs"] },
+        { "name": "integration tests", "kind": "integration", "run": ["node", "--test", "test/integration/**/*.test.mjs"] }
       ]
     }
   }

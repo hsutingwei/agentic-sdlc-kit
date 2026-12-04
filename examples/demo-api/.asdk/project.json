@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "id": "demo-api",
+  "integration_branch": "dev",
+  "worktree_copy_files": [".claude/settings.local.json"]
+}

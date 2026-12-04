@@ -14,16 +14,33 @@ Efficiency = estimate without AI ÷ human hours, times a quality factor (see doc
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | DEMO-001 | demo-api | accepted | 4 | 1.17 | 0.92 | – | 6 | 6.52 × 0.6 = 3.91 | 3 | no | 0 | 3,711 | Complete |
 | DEMO-002 | demo-api | accepted | 2 | 0.42 | 0.42 | – | 2 | 4.76 | 2 | yes | 0 | 9,248 | Complete |
-| DEMO-003 | demo-web | accepted | 6 | 2.17 | 1.92 | – | 8 | 4.17 × 0.8 = 3.33 | 4 | no | 1 | 11,645 | Complete |
+| DEMO-003 | demo-web | accepted | 6 | 2.17 | 1.92 | – | 8 | 4.17 × 0.8 = 3.33 | 5 | no | 1 | 11,645 | Complete |
 | DEMO-004 | demo-api | accepted | 3 | 1 | 0.67 | – | 4 | 5.97 | 2 | yes | 0 | 4,803 | Complete |
 | DEMO-005 | demo-web | accepted | 2.5 | 0.75 | 0.42 | – | 3 | 7.14 | 2 | yes | 0 | 8,869 | Complete |
-| DEMO-006 | demo-api | accepted | 10 | 3 | 2.83 | 1 | 12 | 4.24 × 0.8 = 3.39 | 3 | no | 1 | 15,300 | Complete |
-| DEMO-007 | demo-web | rejected | 3.33 | 1.33 | 1.08 | – | 3 | 0 | 1 | yes | 0 | 9,078 | Complete |
+| DEMO-006 | demo-api | accepted | 10 | 3 | 2.83 | 1 | 12 | 4.24 × 0.8 = 3.39 | 4 | no | 1 | 15,300 | Complete |
+| DEMO-007 | demo-web | rejected | 3.33 | 1.33 | 1.08 | – | 3 | 0 | 2 | yes | 0 | 9,078 | Complete |
 | DEMO-008 | demo-api | accepted | 1.5 | 0.33 | 0.33 | – | 1.5 | 4.55 | 2 | yes | 0 | 9,287 | Complete |
 | DEMO-009 | demo-web | accepted | 1 | 0.25 | 0.25 | – | 1 | 4 | 2 | yes | 0 | 0 | Partial |
 | DEMO-010 | demo-api | abandoned | 2 | 0.67 | 0.5 | – | 2 | 0 | 2 | no | 1 | 7,796 | Complete |
 | DEMO-011 | demo-web | deferred | 2 | 0.83 | 0.33 | – | 5 | – | 0 | – | 0 | 9,606 | Missing |
 | DEMO-012 | demo-api | active | – | 0.67 | 0.25 | – | 4 | – | 0 | – | 0 | 6,246 | Missing |
+
+## How the tasks went
+
+Counted by the kit, with nobody starting a timer. Lines leave out lock files and binary files. "Sent back" is versions of the change that were refused and replaced; "asked" is commits a person had to review; the wait runs from then to the recorded review.
+
+| Task | Files | Lines (code / test / docs / config) | Gates (min) | Sent back | Gate failed, then passed unchanged | Asked a person | Wait for review (h) |
+|---|---|---|---|---|---|---|---|
+| DEMO-001 | 7 | 234 (132 / 90 / 12 / 0) | 3.25 | 1 | – | 0 | – |
+| DEMO-002 | 5 | 78 (44 / 30 / 4 / 0) | 0.97 | 0 | – | 0 | – |
+| DEMO-003 | 8 | 312 (176 / 120 / 16 / 0) | 5.95 | 2 | – | 1 | 1.2 |
+| DEMO-004 | 5 | 156 (88 / 60 / 8 / 0) | 1.27 | 0 | – | 0 | – |
+| DEMO-005 | 2 | 111 (0 / 111 / 0 / 0) | 1.12 | 0 | – | 0 | – |
+| DEMO-006 | 10 | 468 (264 / 180 / 24 / 0) | 5.05 | 1 | – | 1 | 1.8 |
+| DEMO-007 | – | – | 1.12 | 0 | – | 1 | 1.03 |
+| DEMO-008 | 4 | 59 (33 / 23 / 3 / 0) | 0.89 | 0 | – | 0 | – |
+| DEMO-009 | 1 | 30 (0 / 0 / 30 / 0) | 0.82 | 0 | – | 0 | – |
+| DEMO-010 | – | – | 2.05 | 2 | – | 0 | – |
 
 ## Where human time went
 

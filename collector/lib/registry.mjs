@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import path from 'node:path';
 import { usageError } from '../../core/errors.mjs';
 import { locateRepo } from '../../core/git.mjs';
+import { readProjectSettings } from '../../core/project.mjs';
 import { withCollectorLock } from './locks.mjs';
 import { dataPath, expandHome, homeDir } from './paths.mjs';
 
@@ -23,7 +24,7 @@ export function loadConfig(env = process.env) {
   if (!existsSync(file)) return { schema_version: 1, projects: [] };
   let config;
   try {
-    config = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
+    config = JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
   } catch (err) {
     // Never fall back to an empty config: a later save would erase the user's projects.
     throw usageError(`${file} is not valid JSON (${err.message}); fix it by hand`);
@@ -79,6 +80,34 @@ export function removeProject(env, id) {
     saveConfig(env, config);
     return entry;
   });
+}
+
+/**
+ * Registers the project `cwd` is in, when it has a project file and this machine does
+ * not know it yet. A project file is the same in every clone; where the clone is on
+ * this machine is what the registry adds.
+ *
+ * It never takes an id from another folder: two clones of one project on a machine
+ * are the person's to tell apart (`asdk project add`).
+ *
+ * @returns {{ id: string, root: string, added: boolean } | { conflict: string, id: string, root: string } | null}
+ *   null when there is nothing to register.
+ */
+export function ensureRegistered(env, cwd) {
+  const repo = locateRepo(cwd);
+  if (!repo) return null;
+  // A linked worktree belongs to the project of its main checkout.
+  const top = path.basename(repo.commonDir) === '.git' ? path.dirname(repo.commonDir) : repo.toplevel;
+  const own = readProjectSettings(top);
+  if (!own) return null;
+  const config = loadConfig(env);
+  const here = normalizePath(top);
+  const sameRoot = config.projects.find((p) => normalizePath(p.root) === here);
+  if (sameRoot) return { id: sameRoot.id, root: sameRoot.root, added: false };
+  const sameId = findProject(config, own.id);
+  if (sameId) return { conflict: sameId.root, id: own.id, root: top };
+  const entry = registerProject(env, { id: own.id, root: top });
+  return { id: entry.id, root: entry.root, added: true };
 }
 
 export function findProject(config, id) {

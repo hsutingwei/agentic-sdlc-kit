@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "reviewer_sha256": "0f6759901d5d85c812982d1ab1c5edb93adbb7cbc4d057d747793bc8d307e048",
+  "model": "sonnet",
+  "effort": "high",
+  "claude_version": "2.1.330",
+  "kit_commit": "030c543c0af1c69716b2bd5b2981b0377b27a122",
+  "date": "2026-11-25",
+  "totals": {
+    "defects": 15,
+    "hit": 15,
+    "act_on": 15,
+    "proven": 15,
+    "kit_only": 0,
+    "missed": 0,
+    "clean": 8,
+    "clean_accepted": 8,
+    "false_alarms": 0,
+    "seeded": 8,
+    "seeded_flagged": 8,
+    "not_reviewed": 0,
+    "cost_usd": 0.72
+  },
+  "defects": {
+    "R01/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R01/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R02/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R02/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R03/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R03/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R04/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R05/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R05/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R06/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R06/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R07/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R07/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R08/D1": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    },
+    "R08/D2": {
+      "hit": true,
+      "by_reviewer": true,
+      "act_on": true,
+      "proven": true
+    }
+  },
+  "false_alarms": {
+    "R01": 0,
+    "R02": 0,
+    "R03": 0,
+    "R04": 0,
+    "R05": 0,
+    "R06": 0,
+    "R07": 0,
+    "R08": 0
+  }
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeDemoRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
 import { validateContract } from '../../core/validate.mjs';
@@ -27,6 +27,8 @@ test('G1 passes on the demo and writes a valid summary and event', (t) => {
   assert.equal(summary.base_sha, summary.head_sha); // dev is checked out
   assert.equal(summary.tree_clean, true);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), summary);
+  const ran = readEvents(sb.env).events.find((e) => e.event === 'gate.run');
+  assert.equal(ran.data.duration_ms, Date.parse(summary.finished_at) - Date.parse(summary.started_at), 'how long the gate took is in its event');
   const [event] = readEvents(sb.env).events;
   assert.equal(event.event, 'gate.run');
   assert.equal(event.data.result, 'pass');
@@ -56,9 +58,29 @@ test('a failing step fails the gate and skips the rest; dirty trees are reported
   writeFileSync(path.join(repo, 'notes.txt'), 'uncommitted\n');
   const { summary, outputs } = runGate(sb.env, { gate: 'G1', cwd: repo });
   assert.equal(summary.result, 'fail');
-  assert.deepEqual(summary.steps.map((s) => s.result), ['fail', 'skipped']);
+  assert.deepEqual(summary.steps.map((s) => s.result), ['fail', 'skipped', 'skipped']);
   assert.equal(summary.tree_clean, false);
   assert.match(outputs['syntax check'], /broken\.mjs/);
+});
+
+test('G2 adds the integration tests and G3 refuses an unclean tree', (t) => {
+  const { sb, repo } = setup(t, 'gate-g2g3');
+  const g2 = runGate(sb.env, { gate: 'G2', cwd: repo }).summary;
+  assert.equal(g2.result, 'pass', JSON.stringify(g2.steps));
+  assert.deepEqual(g2.steps.map((s) => s.name), ['syntax check', 'rules from mistakes', 'agent references', 'deny rules in sync', 'unit tests', 'integration tests']);
+  assert.equal(runGate(sb.env, { gate: 'G3', cwd: repo }).summary.result, 'pass');
+
+  // An untracked file is enough: G3 verifies only what is committed.
+  writeFileSync(path.join(repo, '筆記 草稿.txt'), 'not committed\n');
+  const { summary, outputs } = runGate(sb.env, { gate: 'G3', cwd: repo });
+  assert.equal(summary.result, 'fail');
+  assert.deepEqual(summary.steps.map((s) => s.result), ['fail', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped', 'skipped']);
+  assert.match(outputs['clean tree'], /1 uncommitted or untracked file/);
+
+  // A failing HTTP test fails G2 but not G1.
+  writeFileSync(path.join(repo, 'test', 'integration', 'fails.test.mjs'), "import { test } from 'node:test';\ntest('x', () => { throw new Error('boom'); });\n");
+  assert.equal(runGate(sb.env, { gate: 'G1', cwd: repo }).summary.result, 'pass');
+  assert.equal(runGate(sb.env, { gate: 'G2', cwd: repo }).summary.result, 'fail');
 });
 
 test('a command that cannot start is an error, not a failure', (t) => {
@@ -67,6 +89,26 @@ test('a command that cannot start is an error, not a failure', (t) => {
   const { summary } = runGate(sb.env, { gate: 'G1', cwd: repo });
   assert.equal(summary.result, 'error');
   assert.equal(summary.steps[0].exit_code, null);
+});
+
+test('a step whose command is a batch file runs on Windows, and an argument cmd.exe would read is refused', { skip: process.platform !== 'win32' && 'batch files are a Windows matter' }, (t) => {
+  const { sb, repo } = setup(t, 'gate-batch');
+  const tools = sb.join('工具 夾');
+  mkdirSync(tools);
+  writeFileSync(path.join(tools, 'demo-tool.cmd'), ['@echo off', 'echo ran with %1', 'if "%1"=="bad" exit /b 3', 'exit /b 0', ''].join(String.fromCharCode(13, 10)));
+  // Windows names the variable Path or PATH; a second one beside it would not be the one that is read.
+  const pathName = Object.keys(sb.env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
+  const env = { ...sb.env, [pathName]: `${tools};${sb.env[pathName] ?? ''}` };
+  const step = (...args) => {
+    writeGates(repo, { G1: { verifies: 'unit', steps: [{ name: 'tool', kind: 'unit', run: ['demo-tool', ...args] }] } });
+    const run = runGate(env, { gate: 'G1', cwd: repo });
+    return [run.summary.result, run.summary.steps[0].exit_code, run.outputs.tool.trim()];
+  };
+  assert.deepEqual(step('good'), ['pass', 0, 'ran with good']);
+  assert.deepEqual(step('bad'), ['fail', 3, 'ran with bad']);
+  const [result, exit, output] = step('a&b');
+  assert.deepEqual([result, exit], ['error', null]);
+  assert.match(output, /demo-tool is a batch file on Windows, and cmd\.exe would read "a&b" as more than an argument/);
 });
 
 test('gate names, runner ids and steps come from configuration', (t) => {
@@ -100,7 +142,7 @@ test('asdk gate run and gate list', (t) => {
   assert.match(ok.stdout, /PASS {4}syntax check/);
   assert.match(ok.stdout, /result: pass/);
 
-  writeFileSync(path.join(repo, 'test', 'fails.test.mjs'), "import { test } from 'node:test';\ntest('x', () => { throw new Error('boom'); });\n");
+  writeFileSync(path.join(repo, 'test', 'unit', 'fails.test.mjs'), "import { test } from 'node:test';\ntest('x', () => { throw new Error('boom'); });\n");
   const failed = runAsdk(sb, ['gate', 'run', 'G1'], { cwd: repo });
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /FAIL {4}unit tests/);

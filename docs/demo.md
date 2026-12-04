@@ -7,6 +7,14 @@ is merged into `dev`, and the task ends up as a row in the scorecard.
 The automated test `test/e2e-demo.test.mjs` runs the same flow with a scripted
 agent instead of Claude, so it needs no account and runs in CI.
 
+**To only watch it:** `npm run demo` in the kit's checkout tells the same task as
+a story in about ten seconds, with a scripted agent: three of its changes are
+stopped (by the gate, by the scope of the brief, by the check of its report) and
+the fourth is merged. It works in a folder of its own under the machine's temp
+folder, with a home folder of its own, and removes it at the end (`--keep` leaves
+it and says where; `--short` shows only the lines the story turns on). Nothing
+of yours is read or changed, and no quota is used.
+
 **Cost:** step 5 uses your Claude Code plan's quota (one sub-agent run on a
 small change). Everything else runs locally.
 
@@ -46,6 +54,11 @@ asdk task start DEMO-001 --type feature --risk low --estimate 6 --title "Add due
 `--estimate` is your estimate of the effort **without** AI. It is recorded once
 and never edited; it is the baseline of the efficiency score.
 
+If you have recorded your plan (`asdk quota plan-change max-5x`), the task also
+records the matching profile; `--profile ultra|max|pro` chooses one. To give the
+implementer the profile's model and effort, run `asdk profile apply` in the demo
+repository and commit the change before step 3 ([ADR-0008](adr/0008-plan-profiles.md)).
+
 Time yourself whenever you work on the task; your hours are the other half of
 the score:
 
@@ -81,21 +94,50 @@ Ask:
 > Use the implementer sub-agent to implement briefs/DEMO-001.json.
 
 The implementer (`.claude/agents/implementer.md`) works from the brief only,
-changes `src/**` and `test/**`, runs the tests, commits, and replies with an
-agent report. Every hook event is recorded as metadata: tool names, sizes,
+changes `src/**` and `test/**`, runs the tests, verifies on the running API with
+the verify skill (one scenario per acceptance criterion, `asdk verify run`),
+commits, records the verification on its commit (`asdk verify run --record`),
+and replies with an agent report that names the evidence. Every hook event is recorded as metadata: tool names, sizes,
 sub-agent ids. Prompt text, file contents and answers are not stored.
 
-## 6. Gate and merge
+## 6. Gate, review and merge
 
 ```sh
 asdk wt finish DEMO-001
 ```
 
-The branch is rebased onto the latest `dev`, G1 (syntax check and unit tests)
-runs on the rebased commit and is recorded on the task, and the branch is merged
-with `--no-ff`. If G1 fails, nothing is merged and the worktree stays; fix it
-(or ask the agent to) and run `wt finish` again. The first-pass rate in the
-report counts that.
+The branch is rebased onto the latest `dev`. DEMO-001 was declared low risk,
+but it changes `src/server.mjs`, which `.asdk/risk-paths.json` marks as the
+public HTTP contract, so its effective risk is **medium**. The merge policy in
+`.asdk/gates.json` then asks for G2 (syntax, agent references, deny rules, unit
+and integration tests) on the rebased commit, and one review of that commit
+([ADR-0007](adr/0007-risk-and-merge-policy.md)).
+
+If G2 fails, nothing is merged and the worktree stays; fix it (or ask the agent
+to) and run `wt finish` again. The first-pass rate in the report counts that.
+
+When G2 passes, `wt finish` stops and prints the commit to review. Look at the
+diff, timing it, and record your verdict on that exact commit:
+
+```sh
+asdk human start DEMO-001 --activity review
+git -C ~/wt/demo-api/DEMO-001 diff dev...HEAD
+asdk human stop
+asdk task verify DEMO-001 --check review --result pass --executor human --sha <the commit wt finish printed>
+asdk wt finish DEMO-001
+```
+
+The second `wt finish` gates the same commit again and merges it with `--no-ff`.
+When `wt finish` stops for your review it also writes a page for that commit and
+prints where it is: why the commit is yours to review, what was not checked, and
+the change with the risky files first. Open it in a browser.
+
+If Claude Code is still open in the worktree (step 4), Windows does not let the
+folder be removed: `wt finish` says that the change is merged and the worktree
+was left, and ends well. The folder is removed at the next `wt new`, `wt list`
+or `task end`; `asdk wt list` shows what is there.
+A reviewer agent can record the review instead (`--executor agent`); reviewer
+agents come in a later phase.
 
 ## 7. Accept and end
 
@@ -135,8 +177,8 @@ asdk report --harvest
 
 Open `~/.agentic-metrics/reports/summary.md` (the CSV files are next to it). With
 your time recorded and the session harvested the row is `Complete`, and its
-efficiency is the estimate divided by your hours times the quality factor; the
-failed first G1 run costs 0.1. See [metrics.md](metrics.md) for every column
+efficiency is the estimate divided by your hours times the quality factor; a
+failed first G2 run costs 0.1. See [metrics.md](metrics.md) for every column
 and flag, and [demo-run.md](demo-run.md) for the numbers of a real run.
 
 ## Clean up

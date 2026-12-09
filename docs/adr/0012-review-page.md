@@ -52,6 +52,13 @@ verdict and the counts were recorded ([ADR-0010](0010-report-verification.md)).
    their details and the report. The event keeps the verdict and the counts
    only, as before. Without it the page could not say which sentence disagrees.
 
+7. **The page promises no merge the rule would refuse.** Added 2026-12-09.
+   Where the rule asks for more than the reader's review brings, such as a
+   review by an agent beside one by a person, the page says what a passing
+   review by the reader would still leave owed: in what is asked, and above
+   the commands. Before, it said that their review overrules a failed one and
+   that `wt finish` then merges, which is so only where one review is enough.
+
 ## Consequences
 
 - A reviewer starts from the gaps and the risky file. Whether that makes a

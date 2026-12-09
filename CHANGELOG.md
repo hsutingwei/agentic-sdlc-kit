@@ -7,6 +7,13 @@ until 1.0 the command line and file formats may still change.
 
 ### The reviewer's page
 
+- Fixed: the page told a person that their passing review overrules a failed
+  review and that `wt finish` then merges. Where the policy asks for a review
+  by an agent and one by a person, as the demo project does for high risk,
+  that is not so: after the person's review the merge is still refused for the
+  agent's. The page now says what a passing review by the reader leaves owed,
+  in what is asked and above the commands. Where one review is enough, it
+  reads as before.
 - New: [`examples/review-page/`](examples/review-page/) has a second page, for
   a commit a reviewer agent did not accept: a path that raises the risk with no
   test changed, a report that leaves a file out and calls a check passed that

@@ -22,7 +22,7 @@ const SECTIONS = ['asked', 'why', 'gaps', 'reviewers', 'diff', 'machines', 'agen
 const sectionOf = (html, id) => html.slice(html.indexOf(`<section id="${id}">`), html.indexOf('</section>', html.indexOf(`<section id="${id}">`)));
 
 /** A demo with DEMO-001 started and a change in its worktree that touches the HTTP layer and no test. */
-function setup(t, label, { language = null } = {}) {
+function setup(t, label, { language = null, high = null } = {}) {
   const sb = createSandbox(t, label);
   const repo = sb.join('專案 demo-api');
   const env = { ...sb.env, FAKE_REVIEW_MODE: 'prove' };
@@ -30,6 +30,15 @@ function setup(t, label, { language = null } = {}) {
   const config = loadConfig(env);
   config.worktrees = { root: sb.join('工作 樹') };
   saveConfig(env, config);
+  if (high) {
+    // A rule of the project that makes these paths high risk: its policy then asks for an agent and a person.
+    const file = path.join(repo, '.asdk', 'risk-paths.json');
+    const rules = JSON.parse(readFileSync(file, 'utf8'));
+    rules.rules.push({ paths: high, risk: 'high', reason: 'a rule of this test' });
+    writeFileSync(file, JSON.stringify(rules, null, 2) + LF);
+    git(sb, repo, 'add', '-A');
+    git(sb, repo, 'commit', '-q', '-m', 'chore: a high risk path');
+  }
   if (language) {
     writeFileSync(path.join(repo, '.asdk', 'review.json'), JSON.stringify({ schema_version: 1, language }));
     git(sb, repo, 'add', '-A');
@@ -125,6 +134,9 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   assert.deepEqual(reviewed.reviewers[0].findings.map((f) => [f.id, f.class, f.proven, f.proof]), [['F1', 'act_on', true, 'proven'], ['F2', 'consider', false, 'not_reproduced'], ['F3', 'noted', false, null]]);
   const page = renderPage(reviewed);
   assert.ok(sectionOf(page, 'asked').includes('A review of this commit failed. A passing review by you overrules it.'));
+  // One review by an agent or a person is asked for: a passing review by a person leaves nothing owed, and the page says it merges.
+  assert.deepEqual(reviewed.after_pass, { agent: 0, human: 0, any: 0 });
+  assert.ok(sectionOf(page, 'commands').includes('Then wt finish gates it once more and merges it.'));
   assert.ok(sectionOf(page, 'reviewers').includes('Reviewer 1 (sonnet): Concerns') && sectionOf(page, 'reviewers').includes('proven by a failing test'));
   assert.ok(sectionOf(page, 'reviewers').indexOf('The list is wrong') < sectionOf(page, 'reviewers').indexOf('A suspected problem that is not there'));
 
@@ -165,6 +177,37 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   const settled = pageModel(env, { taskId: 'DEMO-001' });
   assert.deepEqual([settled.stops, settled.rule.passes], [[], 1]);
   assert.ok(sectionOf(renderPage(settled), 'asked').includes('Nothing is missing: asdk wt finish would merge this commit.'));
+});
+
+test('where the rule asks for an agent and a person, the page says what a passing review by a person leaves owed', (t) => {
+  const { env, sha } = setup(t, 'page-high', { high: ['src/server.mjs'] });
+  assert.equal(finishWorktree(env, { taskId: 'DEMO-001' }).reason, 'reviews');
+  const owed = { agent: 1, human: 0, any: 0 };
+
+  // No review yet: both are missing, and the commands do not promise a merge after the person's review.
+  const waiting = pageModel(env, { taskId: 'DEMO-001' });
+  assert.deepEqual([waiting.risk.effective, waiting.rule.reviews, waiting.stops, waiting.after_pass], ['high', { any: 0, agent: 1, human: 1 }, [{ kind: 'reviews_missing', short: { agent: 1, human: 1, any: 0 } }], owed]);
+  const first = renderPage(waiting);
+  assert.ok(sectionOf(first, 'asked').includes('Still needed before the merge: 1 review(s) by an agent, 1 review(s) by a person.'));
+  assert.ok(sectionOf(first, 'commands').includes('A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent.'));
+  assert.equal(sectionOf(first, 'commands').includes('Then wt finish gates it once more and merges it.'), false);
+
+  // The reviewer agent does not accept the commit. A person can overrule that, and is not a review by an agent.
+  runReview(env, { taskId: 'DEMO-001', claude });
+  const failed = pageModel(env, { taskId: 'DEMO-001' });
+  assert.deepEqual([failed.stops, failed.after_pass], [[{ kind: 'review_failed' }], owed]);
+  const second = renderPage(failed);
+  assert.ok(sectionOf(second, 'asked').includes('A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.'));
+  assert.equal(sectionOf(second, 'asked').includes('overrules it.'), false, 'not the sentence of a rule that one review satisfies');
+  assert.ok(sectionOf(second, 'commands').includes('it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.'));
+  const chinese = renderPage({ ...failed, language: 'zh-TW' });
+  assert.ok(sectionOf(chinese, 'asked').includes('1 次 agent 的審查') && sectionOf(chinese, 'commands').includes('1 次 agent 的審查'));
+
+  // And so it is: the person passes the commit, and wt finish still asks for the agent's review.
+  verifyTask(env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha });
+  const after = finishWorktree(env, { taskId: 'DEMO-001' });
+  assert.deepEqual([after.merged, after.reason, after.reviews.missing], [false, 'reviews', ['1 agent review(s)']]);
+  assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).stops, [{ kind: 'reviews_missing', short: owed }]);
 });
 
 test('the page in Traditional Chinese, by the review language of the project; an unknown language is English', (t) => {

@@ -26,6 +26,7 @@ const TEXT = {
       gate: 'No gate has passed on this commit.',
       scope: (n) => `${n} changed file(s) are outside the scope of the task's brief. A passing review by you accepts them.`,
       review_failed: 'A review of this commit failed. A passing review by you overrules it.',
+      review_failed_owed: (parts) => `A review of this commit failed. A passing review by you overrules it, and the merge then still needs: ${parts.join(', ')}.`,
       reviews_missing: (parts) => `Still needed before the merge: ${parts.join(', ')}.`,
       none: 'Nothing is missing: asdk wt finish would merge this commit.',
     },
@@ -83,6 +84,7 @@ const TEXT = {
     kinds: { code: 'code', test: 'tests', docs: 'docs', config: 'settings' },
     commands: 'When you have decided',
     commandsIntro: 'Your review is recorded on this exact commit. Then wt finish gates it once more and merges it.',
+    commandsIntroOwed: (parts) => `Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs ${parts.join(', ')}. With that, wt finish gates the commit once more and merges it.`,
     pass: 'It may be merged:',
     fail: 'It may not:',
     then: 'Then:',
@@ -97,6 +99,7 @@ const TEXT = {
       gate: '這個 commit 還沒有任何關卡通過。',
       scope: (n) => `有 ${n} 個改到的檔案超出任務簡報的範圍。你的審查通過，就代表接受它們。`,
       review_failed: '這個 commit 有一次審查沒有通過。你的審查通過可以推翻它。',
+      review_failed_owed: (parts) => `這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：${parts.join('、')}。`,
       reviews_missing: (parts) => `合併前還缺：${parts.join('、')}。`,
       none: '什麼都不缺：執行 asdk wt finish 就會合併這個 commit。',
     },
@@ -154,6 +157,7 @@ const TEXT = {
     kinds: { code: '程式', test: '測試', docs: '文件', config: '設定' },
     commands: '決定之後',
     commandsIntro: '你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。',
+    commandsIntroOwed: (parts) => `你的審查會記在這一個 commit 上。只有你的審查通過還不能合併：還缺 ${parts.join('、')}。補齊之後，wt finish 會再過一次關卡並合併。`,
     pass: '可以合併：',
     fail: '不可以：',
     then: '接著：',
@@ -205,8 +209,13 @@ export function renderPage(m) {
   const out = [];
   const section = (id, title, body) => out.push(`<section id="${id}"><h2>${escapeHtml(title)}</h2>${LF}${body.join(LF)}${LF}</section>`);
 
+  // What a passing review by the reader would still leave owed: said where the page says what
+  // their review does, so that it promises no merge the rule would refuse.
+  const owed = m.after_pass ? needs(m.after_pass) : [];
+
   // 1. What is asked.
   const stops = m.stops.map((s) => {
+    if (s.kind === 'review_failed' && owed.length) return t.stop.review_failed_owed(owed);
     if (s.kind === 'scope') return t.stop.scope(s.count);
     if (s.kind === 'reviews_missing') return t.stop.reviews_missing(needs(s.short));
     return t.stop[s.kind];
@@ -322,7 +331,7 @@ export function renderPage(m) {
   // 9. The commands, last: after everything above has been read.
   const verify = (outcome) => `asdk task verify ${m.task.id} --check review --result ${outcome} --executor human --sha ${m.head}`;
   section('commands', t.commands, [
-    `<p>${escapeHtml(t.commandsIntro)}</p>`,
+    `<p>${escapeHtml(owed.length ? t.commandsIntroOwed(owed) : t.commandsIntro)}</p>`,
     `<p>${escapeHtml(t.pass)}</p><code class="cmd">${escapeHtml(verify('pass'))}</code>`,
     `<p>${escapeHtml(t.fail)}</p><code class="cmd">${escapeHtml(verify('fail'))}</code>`,
     `<p>${escapeHtml(t.then)}</p><code class="cmd">${escapeHtml(`asdk wt finish ${m.task.id}`)}</code>`,

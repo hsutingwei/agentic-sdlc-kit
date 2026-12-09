@@ -76,6 +76,7 @@ test('the example of a failed review at high risk: the gate passes, the report d
     assert.equal(MACHINE_PATH.test(html), false, `${file} shows a path of a machine`);
     assert.ok(html.includes('A reviewer written by hand for this example, not a model.'));
     assert.ok(html.includes(language === 'en' ? 'and the merge then still needs: 1 review(s) by an agent.' : '但之後合併還缺：1 次 agent 的審查。'));
+    assert.ok(html.includes(language === 'en' ? 'Two ways from here:' : '接下來有兩條路：') && html.includes(`asdk review run --task ${EXAMPLE_TASK}`));
   }
 
   // It lived in its own home: the home it was started with has no record and no settings.

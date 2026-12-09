@@ -27,6 +27,9 @@ const TEXT = {
       scope: (n) => `${n} changed file(s) are outside the scope of the task's brief. A passing review by you accepts them.`,
       review_failed: 'A review of this commit failed. A passing review by you overrules it.',
       review_failed_owed: (parts) => `A review of this commit failed. A passing review by you overrules it, and the merge then still needs: ${parts.join(', ')}.`,
+      ways: 'Two ways from here:',
+      wayChange: 'The change is changed. That is another commit: wt finish gates it, and its reviews are asked for anew.',
+      wayKeep: (id) => `This commit stays. A reviewer agent reviews it again first (asdk review run --task ${id}). When it accepts, you record your review: your passing review has to come after the last review that failed.`,
       reviews_missing: (parts) => `Still needed before the merge: ${parts.join(', ')}.`,
       none: 'Nothing is missing: asdk wt finish would merge this commit.',
     },
@@ -87,6 +90,7 @@ const TEXT = {
     commands: 'When you have decided',
     commandsIntro: 'Your review is recorded on this exact commit. Then wt finish gates it once more and merges it.',
     commandsIntroOwed: (parts) => `Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs ${parts.join(', ')}. With that, wt finish gates the commit once more and merges it.`,
+    agentFirst: 'First, the review by an agent that the merge needs. A review that fails after yours blocks the merge until you record yours again:',
     pass: 'It may be merged:',
     fail: 'It may not:',
     then: 'Then:',
@@ -102,6 +106,9 @@ const TEXT = {
       scope: (n) => `有 ${n} 個改到的檔案超出任務簡報的範圍。你的審查通過，就代表接受它們。`,
       review_failed: '這個 commit 有一次審查沒有通過。你的審查通過可以推翻它。',
       review_failed_owed: (parts) => `這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：${parts.join('、')}。`,
+      ways: '接下來有兩條路：',
+      wayChange: '修改這個改動。那會是另一個 commit：wt finish 會重新過關卡，審查也要重新來。',
+      wayKeep: (id) => `保留這個 commit。先讓 reviewer agent 再審一次（asdk review run --task ${id}）。它接受之後，你再記下你的審查：你的審查通過必須排在最後一次沒通過的審查之後。`,
       reviews_missing: (parts) => `合併前還缺：${parts.join('、')}。`,
       none: '什麼都不缺：執行 asdk wt finish 就會合併這個 commit。',
     },
@@ -162,6 +169,7 @@ const TEXT = {
     commands: '決定之後',
     commandsIntro: '你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。',
     commandsIntroOwed: (parts) => `你的審查會記在這一個 commit 上。只有你的審查通過還不能合併：還缺 ${parts.join('、')}。補齊之後，wt finish 會再過一次關卡並合併。`,
+    agentFirst: '先補上合併需要的 agent 審查。在你之後才沒通過的審查會再擋下合併，直到你重新記一次你的審查：',
     pass: '可以合併：',
     fail: '不可以：',
     then: '接著：',
@@ -216,15 +224,20 @@ export function renderPage(m) {
   // What a passing review by the reader would still leave owed: said where the page says what
   // their review does, so that it promises no merge the rule would refuse.
   const owed = m.after_pass ? needs(m.after_pass) : [];
+  // The review the reader cannot give: one the rule asks of an agent.
+  const agentOwed = (m.after_pass?.agent ?? 0) > 0;
 
   // 1. What is asked.
   const stops = m.stops.map((s) => {
-    if (s.kind === 'review_failed' && owed.length) return t.stop.review_failed_owed(owed);
-    if (s.kind === 'scope') return t.stop.scope(s.count);
-    if (s.kind === 'reviews_missing') return t.stop.reviews_missing(needs(s.short));
-    return t.stop[s.kind];
+    // A failed review where the rule asks for an agent's: the reader's review alone does not end it,
+    // so the page says what does. Read from what the rule leaves owed, not from the level of risk.
+    if (s.kind === 'review_failed' && agentOwed) return `${escapeHtml(t.stop.review_failed_owed(owed))}<br>${escapeHtml(t.stop.ways)}${list([t.stop.wayChange, t.stop.wayKeep(m.task.id)].map(escapeHtml))}`;
+    if (s.kind === 'review_failed' && owed.length) return escapeHtml(t.stop.review_failed_owed(owed));
+    if (s.kind === 'scope') return escapeHtml(t.stop.scope(s.count));
+    if (s.kind === 'reviews_missing') return escapeHtml(t.stop.reviews_missing(needs(s.short)));
+    return escapeHtml(t.stop[s.kind]);
   });
-  section('asked', t.asked, [`<div class="box"><p><strong>${escapeHtml(t.askedLine(short(m.head), m.task.id, m.integration))}</strong></p>${list((stops.length ? stops : [t.stop.none]).map(escapeHtml))}</div>`]);
+  section('asked', t.asked, [`<div class="box"><p><strong>${escapeHtml(t.askedLine(short(m.head), m.task.id, m.integration))}</strong></p>${list(stops.length ? stops : [escapeHtml(t.stop.none)])}</div>`]);
 
   // 2. Why a person.
   const why = [`<p>${escapeHtml(m.risk.declared === m.risk.effective ? t.riskSame(m.risk.declared) : t.riskRaised(m.risk.declared, m.risk.effective))}</p>`];
@@ -340,6 +353,7 @@ export function renderPage(m) {
   const verify = (outcome) => `asdk task verify ${m.task.id} --check review --result ${outcome} --executor human --sha ${m.head}`;
   section('commands', t.commands, [
     `<p>${escapeHtml(owed.length ? t.commandsIntroOwed(owed) : t.commandsIntro)}</p>`,
+    ...(agentOwed ? [`<p>${escapeHtml(t.agentFirst)}</p><code class="cmd">${escapeHtml(`asdk review run --task ${m.task.id}`)}</code>`] : []),
     `<p>${escapeHtml(t.pass)}</p><code class="cmd">${escapeHtml(verify('pass'))}</code>`,
     `<p>${escapeHtml(t.fail)}</p><code class="cmd">${escapeHtml(verify('fail'))}</code>`,
     `<p>${escapeHtml(t.then)}</p><code class="cmd">${escapeHtml(`asdk wt finish ${m.task.id}`)}</code>`,

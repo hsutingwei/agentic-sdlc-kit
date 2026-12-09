@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>Review of DEMO-002: Clear the done items in one call</h1>
-<p class="meta">commit ed614166258c · to be merged into dev · written 2026-12-09T15:02:36.985Z</p>
+<p class="meta">commit e2f7645eb712 · to be merged into dev · written 2026-12-09T15:09:19.013Z</p>
 <section id="asked"><h2>What you are asked</h2>
-<div class="box"><p><strong>Whether commit ed614166258c of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.</li></ul></div>
+<div class="box"><p><strong>Whether commit e2f7645eb712 of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.<br>Two ways from here:<ul><li>The change is changed. That is another commit: wt finish gates it, and its reviews are asked for anew.</li><li>This commit stays. A reviewer agent reviews it again first (asdk review run --task DEMO-002). When it accepts, you record your review: your passing review has to come after the last review that failed.</li></ul></li></ul></div>
 </section>
 <section id="why"><h2>Why a person</h2>
 <p>The task was declared low risk. Paths it changes raise it to high.</p>
@@ -75,8 +75,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 </section>
 <section id="commands"><h2>When you have decided</h2>
 <p>Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.</p>
-<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha ed614166258ce02a11113742f062ba2dec8d3c2f</code>
-<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha ed614166258ce02a11113742f062ba2dec8d3c2f</code>
+<p>First, the review by an agent that the merge needs. A review that fails after yours blocks the merge until you record yours again:</p><code class="cmd">asdk review run --task DEMO-002</code>
+<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha e2f7645eb7127b25c857967f4d2b5f21fb57f5a0</code>
+<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha e2f7645eb7127b25c857967f4d2b5f21fb57f5a0</code>
 <p>Then:</p><code class="cmd">asdk wt finish DEMO-002</code>
 </section>
 </main>

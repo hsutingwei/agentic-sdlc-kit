@@ -64,6 +64,13 @@ verdict and the counts were recorded ([ADR-0010](0010-report-verification.md)).
    review by the reader would still leave owed: in what is asked, and above
    the commands. Before, it said that their review overrules a failed one and
    that `wt finish` then merges, which is so only where one review is enough.
+   Where a review failed and the rule asks for an agent's, the page also says
+   the two ways that end it: the change is changed, which is another commit
+   with its reviews asked for anew; or the commit stays, a reviewer agent
+   reviews it again, and the person's passing review comes after the last
+   review that failed. Whenever an agent's review is owed, its command stands
+   before the person's. Both are read from what the rule leaves owed, not from
+   the level of risk: where the reader's review is enough, neither is shown.
 
 ## Consequences
 

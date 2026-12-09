@@ -34,6 +34,11 @@ until 1.0 the command line and file formats may still change.
   agent's. The page now says what a passing review by the reader leaves owed,
   in what is asked and above the commands. Where one review is enough, it
   reads as before.
+- Where a review failed and the policy asks for an agent's review, the page
+  says the two ways that end it (another commit, or this one with a reviewer
+  agent's review first and the person's after it), and the command of the
+  agent's review stands before the person's commands. A test goes the second
+  way to the merge.
 - A file that a finding of a reviewer names is opened and marked with the
   finding, and comes after the files a risk rule names; before, only a risk
   rule moved a file up, and the file said nothing of the finding. A finding

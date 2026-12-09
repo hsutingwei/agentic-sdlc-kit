@@ -137,6 +137,7 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   // One review by an agent or a person is asked for: a passing review by a person leaves nothing owed, and the page says it merges.
   assert.deepEqual(reviewed.after_pass, { agent: 0, human: 0, any: 0 });
   assert.ok(sectionOf(page, 'commands').includes('Then wt finish gates it once more and merges it.'));
+  assert.equal(page.includes('Two ways from here:') || sectionOf(page, 'commands').includes('asdk review run'), false, 'the review of the person is enough here, and the page sends them nowhere else');
   assert.ok(sectionOf(page, 'reviewers').includes('Reviewer 1 (sonnet): Concerns') && sectionOf(page, 'reviewers').includes('proven by a failing test'));
   assert.ok(sectionOf(page, 'reviewers').indexOf('The list is wrong') < sectionOf(page, 'reviewers').indexOf('A suspected problem that is not there'));
   // The proven finding names a file this commit does not change: the page says so, and no file of the change is moved for it.
@@ -195,6 +196,10 @@ test('where the rule asks for an agent and a person, the page says what a passin
   assert.ok(sectionOf(first, 'asked').includes('Still needed before the merge: 1 review(s) by an agent, 1 review(s) by a person.'));
   assert.ok(sectionOf(first, 'commands').includes('A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent.'));
   assert.equal(sectionOf(first, 'commands').includes('Then wt finish gates it once more and merges it.'), false);
+  // The command of the review they cannot give is there, before theirs; nothing failed, so there are no two ways.
+  const before = (html, a, b) => html.indexOf(a) >= 0 && html.indexOf(a) < html.indexOf(b);
+  assert.ok(before(sectionOf(first, 'commands'), 'asdk review run --task DEMO-001', '--result pass'));
+  assert.equal(first.includes('Two ways from here:'), false);
 
   // The reviewer agent does not accept the commit. A person can overrule that, and is not a review by an agent.
   runReview(env, { taskId: 'DEMO-001', claude });
@@ -204,7 +209,11 @@ test('where the rule asks for an agent and a person, the page says what a passin
   assert.ok(sectionOf(second, 'asked').includes('A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.'));
   assert.equal(sectionOf(second, 'asked').includes('overrules it.'), false, 'not the sentence of a rule that one review satisfies');
   assert.ok(sectionOf(second, 'commands').includes('it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.'));
+  // What ends it is said: another commit, or this one with the agent's review first and the person's after it.
+  assert.ok(sectionOf(second, 'asked').includes('Two ways from here:<ul><li>The change is changed.') && sectionOf(second, 'asked').includes('A reviewer agent reviews it again first (asdk review run --task DEMO-001).'));
+  assert.ok(before(sectionOf(second, 'commands'), 'asdk review run --task DEMO-001', '--result pass'));
   const chinese = renderPage({ ...failed, language: 'zh-TW' });
+  assert.ok(sectionOf(chinese, 'asked').includes('接下來有兩條路：') && sectionOf(chinese, 'commands').includes('先補上合併需要的 agent 審查。'));
   assert.ok(sectionOf(chinese, 'asked').includes('1 次 agent 的審查') && sectionOf(chinese, 'commands').includes('1 次 agent 的審查'));
 
   // And so it is: the person passes the commit, and wt finish still asks for the agent's review.
@@ -212,6 +221,17 @@ test('where the rule asks for an agent and a person, the page says what a passin
   const after = finishWorktree(env, { taskId: 'DEMO-001' });
   assert.deepEqual([after.merged, after.reason, after.reviews.missing], [false, 'reviews', ['1 agent review(s)']]);
   assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).stops, [{ kind: 'reviews_missing', short: owed }]);
+
+  // The second way, as the page says it. A review that fails after the person's blocks the merge again;
+  runReview(env, { taskId: 'DEMO-001', claude });
+  assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).stops, [{ kind: 'review_failed' }]);
+  assert.equal(finishWorktree(env, { taskId: 'DEMO-001' }).merged, false);
+  // the agent's review first and the person's after it, and the commit is merged.
+  assert.equal(runReview({ ...env, FAKE_REVIEW_MODE: 'accept' }, { taskId: 'DEMO-001', claude }).runs[0].result, 'pass');
+  assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).stops, [{ kind: 'review_failed' }], 'the failed review still stands');
+  verifyTask(env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha });
+  assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).stops, []);
+  assert.equal(finishWorktree(env, { taskId: 'DEMO-001' }).merged, true);
 });
 
 test('a file that a finding names comes before the other files, open and marked; a line the file has not is not shown', (t) => {

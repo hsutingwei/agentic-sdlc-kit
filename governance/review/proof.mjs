@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { dropDirLinks } from '../../core/dir-links.mjs';
 import { tryGit } from '../../core/git.mjs';
 import { sterileEnv } from '../../adapters/claude-code/sterile.mjs';
 
@@ -85,9 +86,11 @@ export function proveFindings(env, { repo, sha, findings, timeoutS = 60 }) {
       else proofs.push({ id: f.id, status: 'error', detail: `the test failed, but not through an assertion or the code under test: ${tail}` });
     }
   } finally {
-    tryGit(['worktree', 'remove', '--force', checkout], { cwd: repo, env });
-    tryGit(['worktree', 'prune'], { cwd: repo, env });
+    // A test may have left a directory link, and git would empty what it points at (core/dir-links.mjs).
+    // rmSync does not follow one, so the checkout is removed either way; git only has to forget it.
+    if (dropDirLinks(checkout, env).ok) tryGit(['worktree', 'remove', '--force', checkout], { cwd: repo, env });
     rmSync(base, { recursive: true, force: true });
+    tryGit(['worktree', 'prune'], { cwd: repo, env });
   }
   return proofs;
 }

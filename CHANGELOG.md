@@ -5,6 +5,65 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Fixed: a rebased change counted as a new version
+
+- `wt finish` rebases, so a change that waits while other tasks are merged gets
+  a new commit at every try. The report told versions by commit: a change whose
+  files outside the scope a person had accepted counted as sent back once, and a
+  change that waited for its review counted as asked about twice, with nothing
+  changed. Versions are now told by the id of the change, which `wt.refused`
+  and `wt.finish` record as `change_id`
+  ([docs/metrics.md](docs/metrics.md#what-a-version-of-a-change-is)). Events
+  without an id are counted as before.
+- New column `conflicts`: times `wt finish` stopped for a rebase conflict.
+  The stop is recorded as a `wt.refused` event with the reason `conflict`;
+  before, it left no record. It is not a version sent back.
+- A gate that failed and passed after the integration branch had moved, with
+  the change as it was, counts neither as sent back nor as flaky.
+
+### The reviewer's page
+
+- Fixed: the page told a person that their passing review overrules a failed
+  review and that `wt finish` then merges. Where the policy asks for a review
+  by an agent and one by a person, as the demo project does for high risk,
+  that is not so: after the person's review the merge is still refused for the
+  agent's. The page now says what a passing review by the reader leaves owed,
+  in what is asked and above the commands. Where one review is enough, it
+  reads as before.
+- The second example is a change of high risk: a rule of its own project makes
+  the store high risk, so the file with the defect is first and open, and the
+  page shows the sentence above.
+- New: [`examples/review-page/`](examples/review-page/) has a second page, for
+  a commit a reviewer agent did not accept: a path that raises the risk with no
+  test changed, a report that leaves a file out and calls a check passed that
+  was never run, and a finding with a test that fails on the commit. The first
+  example is a commit on which nothing was found unchecked, so those parts of
+  the page were empty there.
+- The agent and the reviewer of the example are scripts, and the page says that
+  the reviewer is one. The gate, the report check, the run of the reviewer's
+  test and the page are the kit's own.
+- Corrected in [ADR-0012](docs/adr/0012-review-page.md): its list of what
+  "what was not checked" can hold left out a brief that cannot be read. The
+  page has listed it since R4.
+
+### Fixed: what `wt finish` does after the merge
+
+- **A directory link in a worktree.** On Windows `git worktree remove` goes
+  through a directory link (a junction) in what git ignores, such as one a
+  linking package manager or `npm link` leaves in `node_modules`, and empties
+  the folder it points at, outside the worktree. It ends with 0 and says
+  nothing. Seen with Git for Windows 2.41. The kit now takes such links out
+  before it asks git, without following any; while one cannot be removed the
+  worktree waits for the next try. The checkout a reviewer's proof runs in is
+  removed the same way.
+- **A size that cannot be counted** no longer holds back the `wt.finish` event.
+  Before, a failing `git diff` after the merge left a merged task without a
+  merge time in the report.
+- **The branch of a merged task** is deleted also when the cleanup is tried
+  again with the main checkout on another branch. Before, git refused, nobody
+  looked, and the branch stayed. A branch with commits made after the merge is
+  left, and `wt finish` and `wt list` say so.
+
 ### The first stop: what a reader sees
 
 - New: [docs/findings.md](docs/findings.md), every experiment on one page: what

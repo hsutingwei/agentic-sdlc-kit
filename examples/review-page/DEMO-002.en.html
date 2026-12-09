@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review of DEMO-002: Clear the done items in one call</title>
+<style>
+:root { color-scheme: light dark; --fg: #1b1f24; --muted: #59636e; --bg: #ffffff; --card: #f6f8fa; --line: #d1d9e0; --add: #dafbe1; --del: #ffebe9; --warn: #fff8c5; --bad: #cf222e; --good: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --card: #151b23; --line: #3d444d; --add: #12261e; --del: #3c1618; --warn: #3a2d00; --bad: #ff7b72; --good: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+h2 { font-size: 1.2rem; margin: 2.25rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1rem; margin: 1.1rem 0 .4rem; }
+p { margin: .5rem 0; }
+.meta, .muted { color: var(--muted); font-size: .9rem; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: .86rem; }
+code { background: var(--card); padding: .1em .3em; border-radius: 4px; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
+th, td { border: 1px solid var(--line); padding: .35rem .55rem; text-align: left; vertical-align: top; }
+th { background: var(--card); font-weight: 600; }
+ul { margin: .4rem 0; padding-left: 1.3rem; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
+.gaps { background: var(--warn); }
+.pass { color: var(--good); font-weight: 600; }
+.fail, .error { color: var(--bad); font-weight: 600; }
+.tag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 .55em; font-size: .8rem; margin-left: .4em; }
+.tag.risk { border-color: var(--bad); color: var(--bad); }
+details { border: 1px solid var(--line); border-radius: 8px; margin: .5rem 0; }
+summary { cursor: pointer; padding: .45rem .7rem; background: var(--card); border-radius: 8px; }
+pre { margin: 0; padding: .5rem 0; overflow-x: auto; }
+pre span { display: block; padding: 0 .7rem; white-space: pre; }
+.add { background: var(--add); } .del { background: var(--del); } .hunk { color: var(--muted); }
+.cmd { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; margin: .3rem 0 .8rem; overflow-x: auto; white-space: pre; }
+</style>
+</head>
+<body>
+<main>
+<h1>Review of DEMO-002: Clear the done items in one call</h1>
+<p class="meta">commit 4ea01e36530c · to be merged into dev · written 2026-12-09T05:18:48.387Z</p>
+<section id="asked"><h2>What you are asked</h2>
+<div class="box"><p><strong>Whether commit 4ea01e36530c of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.</li></ul></div>
+</section>
+<section id="why"><h2>Why a person</h2>
+<p>The task was declared low risk. Paths it changes raise it to high.</p>
+<table><thead><tr><th>Path</th><th>Risk</th><th>Why</th></tr></thead><tbody><tr><td><code>src/server.mjs</code></td><td>medium</td><td>public HTTP contract</td></tr><tr><td><code>src/todos.mjs</code></td><td>high</td><td>the store: a wrong write loses items a client saved</td></tr></tbody></table>
+<p>For high risk the project asks for gate G2 and 1 review(s) by an agent, 1 review(s) by a person. On this commit 0 passing review(s) are recorded.</p>
+</section>
+<section id="gaps"><h2>What was not checked</h2>
+<p class="muted">Only what the kit&#39;s records say for certain. A list of gaps, not a judgement of the change.</p>
+<div class="box gaps"><ul><li>The change touches paths that raise the risk, and changes no test file:<ul><li><code>src/server.mjs</code></li><li><code>src/todos.mjs</code></li></ul></li><li>The agent&#39;s report disagrees with the commit:<ul><li><code>the change touches a file that changed_files leaves out: src/todos.mjs</code></li></ul></li><li>The report calls these checks passed, and the kit has no result of them for this commit:<ul><li><code>ui</code></li></ul></li><li>The project has scenarios for the running application, and none was run on this commit (asdk verify run --record).</li></ul></div>
+</section>
+<section id="reviewers"><h2>Reviewer agents</h2>
+<h3>Reviewer 1 (sonnet): Concerns</h3><p>A reviewer written by hand for this example, not a model. Clearing works for the items that are done. It also sets the next id back, so the next item that is added takes the id of an item that is still there and replaces it.</p>
+<ul><li><strong>act on</strong> After clearing, a new item takes the id of an item that is still there and replaces it <code>src/todos.mjs</code><br>clearDone sets nextId to the number of items left plus one. With items 1 (done) and 2, clearing leaves item 2 and sets nextId to 2: the next add overwrites item 2.<br><span class="muted">proven by a failing test</span></li><li><strong>consider</strong> No test was added for the new call or for clearDone <code>src/server.mjs</code><br>The change adds a way to delete many items at once to the HTTP layer, and the tests of the project are as they were.</li></ul>
+</section>
+<section id="diff"><h2>The change</h2>
+<p>2 file(s), 15 line(s) added, 0 deleted. Files that a risk rule names come first.</p>
+<details open><summary><code>src/todos.mjs</code><span class="tag risk">high: the store: a wrong write loses items a client saved</span><span class="tag">code</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
+<details open><summary><code>src/server.mjs</code><span class="tag risk">medium: public HTTP contract</span><span class="tag">code</span> <span class="muted">+4 −0</span></summary><pre><span class="hunk">@@ -38,6 +38,10 @@ export function createServer(store = createStore()) {</span><span class="ctx">       if (url.pathname === &#39;/todos&#39;) {</span><span class="ctx">         if (req.method === &#39;GET&#39;) return send(res, 200, store.list());</span><span class="ctx">         if (req.method === &#39;POST&#39;) return send(res, 201, store.add(await readJson(req)));</span><span class="add">+        if (req.method === &#39;DELETE&#39;) {</span><span class="add">+          if (url.searchParams.get(&#39;done&#39;) !== &#39;true&#39;) return send(res, 400, { error: &#39;only done=true can be cleared&#39; });</span><span class="add">+          return send(res, 200, { removed: store.clearDone() });</span><span class="add">+        }</span><span class="ctx">         return send(res, 405, { error: &#39;method not allowed&#39; });</span><span class="ctx">       }</span><span class="ctx">       const match = /^\/todos\/([1-9][0-9]*)$/.exec(url.pathname);</span></pre></details>
+</section>
+<section id="machines"><h2>What machines checked</h2>
+<h3>Gate G2: pass</h3>
+<table><thead><tr><th>Step</th><th>Kind</th><th>Result</th><th>Seconds</th></tr></thead><tbody><tr><td>syntax check</td><td>lint</td><td><span class="pass">pass</span></td><td>0.2</td></tr><tr><td>rules from mistakes</td><td>lint</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>agent references</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>deny rules in sync</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>unit tests</td><td>unit</td><td><span class="pass">pass</span></td><td>0.1</td></tr><tr><td>integration tests</td><td>integration</td><td><span class="pass">pass</span></td><td>0.2</td></tr></tbody></table>
+<p>Scope: all 2 changed file(s) are inside the scope of the brief.</p>
+<p>The agent&#39;s report against the commit: ISSUES (the agent says: completed).</p>
+</section>
+<section id="agent"><h2>What the agent said</h2>
+<p>Added DELETE /todos?done=true, which removes the items that are done.</p>
+<table><thead><tr><th></th><th>Criterion</th><th>The agent says</th><th>Its evidence</th></tr></thead><tbody><tr><td>AC1</td><td>DELETE /todos?done=true removes every item that is done and answers 200 with {&quot;removed&quot;: n}.</td><td><code>met</code></td><td>DELETE /todos?done=true answers 200 with the number removed</td></tr><tr><td>AC2</td><td>Items that are not done are left as they are.</td><td><code>met</code></td><td>clearDone skips the items that are not done</td></tr><tr><td>AC3</td><td>DELETE /todos without done=true answers 400 and removes nothing.</td><td><code>met</code></td><td>without done=true the call answers 400</td></tr></tbody></table>
+</section>
+<section id="course"><h2>How the task went</h2>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Gate runs</td><td>2</td></tr><tr><td>Versions sent back</td><td>1</td></tr><tr><td>A gate failed, then passed on the same commit</td><td>0</td></tr><tr><td>Commits a person was asked about</td><td>1</td></tr><tr><td>This change, by kind of file</td><td>code 15 · tests 0 · docs 0 · settings 0</td></tr></tbody></table>
+</section>
+<section id="commands"><h2>When you have decided</h2>
+<p>Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.</p>
+<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
+<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
+<p>Then:</p><code class="cmd">asdk wt finish DEMO-002</code>
+</section>
+</main>
+</body>
+</html>

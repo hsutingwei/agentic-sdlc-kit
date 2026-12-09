@@ -26,14 +26,38 @@ An example built from fictional data is in
 | `escaped_defects` | Later tasks that name this one with `--fixes`. |
 | `gate_runs`, `sessions`, `subagents` | Counts. |
 | `gate_min` | Minutes the task's gates ran, all runs together. Empty when a run from before durations were recorded is among them. |
-| `sent_back` | Versions of the change that `wt finish` refused and that were replaced: the gate failed, a file was outside the scope, or a review failed. A commit whose gate failed and then passed with nothing changed is not one. |
-| `flaky_gates` | Times a gate failed and then passed on the same commit. |
-| `asked_person` | Commits for which `wt finish` found a review missing. A commit counts once however often `wt finish` was run on it. |
-| `review_wait_h` | From the first time a review of a commit was found missing to the review a person recorded on it. Waiting and reading are in it together: the kit cannot tell them apart. |
+| `sent_back` | Versions of the change that `wt finish` refused and that were replaced: the gate failed, a file was outside the scope, or a review failed. A version whose gate failed and then passed with nothing changed is not one, and neither is a stop for a conflict. What a version is: see below. |
+| `flaky_gates` | Times a gate failed and then passed on the same commit. A gate that failed, and passed after the integration branch had moved with the change as it was, is not counted here and not as sent back: the kit cannot tell an unstable test from a fault another task repaired. |
+| `conflicts` | Times `wt finish` stopped because the rebase onto the integration branch hit conflicts. Nothing was judged then, so it is not a version sent back. Empty for a task from before conflicts were recorded. |
+| `asked_person` | Versions of the change for which `wt finish` found a review missing. A version counts once however often `wt finish` was run on it. |
+| `review_wait_h` | From the first time a review of a version was found missing to the review a person recorded on it. Waiting and reading are in it together: the kit cannot tell them apart. |
 | `files_changed`, `lines_changed` | The merged change against the integration branch: files, and lines added plus lines deleted. Lock files and files git calls binary count as files and not as lines. A renamed file counts once. |
 | `lines_code`, `lines_test`, `lines_docs`, `lines_config` | The same lines by kind of file. The kind is told by the file's path and name, by rules that are the same for every project: a file in a folder of tests or named like a test is a test, text files are docs, settings and dot files are config, everything else is code. A project that keeps its tests elsewhere has them counted as code. |
 | `input_tokens` … `cache_read_tokens` | Tokens of the task's sessions with a timestamp inside the task window, from harvested usage (one count per API response). |
 | `data_quality`, `flags` | See below. |
+
+### What a version of a change is
+
+`wt finish` rebases a branch onto the integration branch before it gates it. A
+change that waits while other tasks are merged is therefore another commit at
+every try, and it is still the change it was. `sent_back`, `asked_person` and
+`review_wait_h` are counted by version, and a version is told by the id of the
+change: a hash of its diff against the integration branch, without the blob ids
+and without where in a file a hunk is. Each `wt.refused` and `wt.finish` event
+carries it as `change_id`.
+
+- Two commits are one version when they add and delete the same lines in the
+  same surroundings. A file the integration branch changed elsewhere does not
+  alter the id. A line changed right next to the change does: such a version
+  counts as another, as every version did before ids were recorded.
+- An event from before ids were recorded has none, and its commit stands for
+  it. A task that was under way when the kit was updated can have one version
+  counted twice.
+- A review is still recorded on a commit and counts for that commit only: after
+  a rebase the commit is another, and `wt finish` asks again. `asked_person`
+  counts that as one version asked about.
+- Not told apart: a version that was replaced because the check was wrong and
+  not the change. It counts as sent back.
 
 ## Quality factor and efficiency ([ADR-0006](adr/0006-efficiency-score.md))
 

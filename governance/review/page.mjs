@@ -125,6 +125,9 @@ export function pageModel(env, { taskId, now = new Date() }) {
   const profile = task.profile ? loadProfiles(root).profiles[task.profile] : undefined;
   const rule = mergeRule(gates, effective, profile?.verifiers[effective]);
   const reviews = rule ? reviewStatus(task.verifications, head, rule.reviews) : null;
+  // What a passing review by a person would still leave owed. It overrules a failed review and
+  // counts as one review; it does not stand for a review the rule asks of an agent.
+  const afterPass = rule ? reviewStatus([...task.verifications, { check: 'review', sha: head, result: 'pass', executor: 'human' }], head, rule.reviews).short : null;
   const scope = brief ? scopeCheck(brief, changed) : null;
   const accepted = humanAccepted(task.verifications, head);
 
@@ -198,6 +201,7 @@ export function pageModel(env, { taskId, now = new Date() }) {
     base,
     integration,
     stops,
+    after_pass: afterPass,
     risk: { declared: task.risk, effective, matches: [...riskOf.values()] },
     rule: rule ? { gate: rule.gate, reviews: rule.reviews, from_profile: rule.from_profile, passes: reviews.passes } : null,
     gaps,

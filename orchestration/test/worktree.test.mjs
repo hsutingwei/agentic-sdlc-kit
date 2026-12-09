@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeDemoRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
 import { tryGit } from '../../core/git.mjs';
@@ -101,6 +101,10 @@ test('a rebase conflict is aborted and reported', (t) => {
   commitIn(sb, root, 'README.md', 'dev version\n');
   assert.throws(() => finishWorktree(sb.env, { taskId: 'DEMO-001' }), /hit conflicts; the rebase was aborted/);
   assert.equal(git(sb, wt.path, 'status', '--porcelain').trim(), '');
+  // The stop is on record with its reason, on the commit the branch is still at: it is not a version sent back.
+  assert.deepEqual(eventsOf(sb, 'wt.refused').map((e) => e.data), [{ reason: 'conflict', head_sha: git(sb, wt.path, 'rev-parse', 'HEAD').trim() }]);
+  const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
+  assert.deepEqual([row.conflicts, row.sent_back, row.asked_person], [1, 0, 0]);
   assert.equal(readFileSync(path.join(wt.path, 'README.md'), 'utf8'), 'branch version\n');
 });
 
@@ -348,6 +352,102 @@ test('the empty folder git leaves is removed; a folder with a file in it never i
   assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => [e.task_id, e.data.state]), [['DEMO-001', 'removed'], ['DEMO-002', 'kept']]);
 });
 
+// A directory link in what git ignores is what a linking package manager or `npm link` leaves.
+// On Windows git goes through it and empties what it points at; elsewhere git removes the
+// link itself, so there this test passes with or without the step it is for.
+test('a directory link in the worktree is taken out before git removes it: what it points at stays', (t) => {
+  const { sb } = setup(t, 'wt-link');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const shared = path.join(sb.root, '共用 套件', 'pkg');
+  mkdirSync(shared, { recursive: true });
+  writeFileSync(path.join(shared, 'index.js'), 'shared');
+  mkdirSync(path.join(wt.path, 'node_modules'));
+  symlinkSync(shared, path.join(wt.path, 'node_modules', 'pkg'), 'junction');
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual([result.merged, result.cleanup], [true, { state: 'removed' }]);
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(readFileSync(path.join(shared, 'index.js'), 'utf8'), 'shared', 'what the link led to is not the worktree\'s to empty');
+});
+
+test('while a directory link cannot be taken out git is not asked, and a later call tries again', (t) => {
+  const { sb, root } = setup(t, 'wt-link-left');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  let asked = 0;
+  const counts = (wtPath, options) => {
+    asked++;
+    return tryGit(['worktree', 'remove', wtPath], options);
+  };
+  const left = { ok: false, removed: 0, detail: '1 directory link(s) that could not be taken out' };
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001', remove: counts, dropLinks: () => left });
+  assert.deepEqual([result.merged, result.cleanup], [true, { state: 'waiting', detail: left.detail }]);
+  assert.equal(asked, 0, 'git would go through the link');
+  assert.equal(existsSync(path.join(wt.path, 'src', 'due.mjs')), true);
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001').cleanup, 'waiting');
+  assert.equal(eventsOf(sb, 'wt.finish').length, 1);
+
+  assert.deepEqual(listWorktrees(sb.env), [], 'the next call finds no link and removes the worktree');
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '');
+});
+
+test('a size that cannot be counted is left out: the merge is on record all the same', (t) => {
+  const { sb, root } = setup(t, 'wt-no-size');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const fails = () => {
+    throw new Error('git diff failed');
+  };
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001', measure: fails });
+  assert.deepEqual([result.merged, result.cleanup], [true, { state: 'removed' }]);
+  const [finish] = eventsOf(sb, 'wt.finish');
+  assert.deepEqual([finish.data.merge_sha, finish.data.head_sha, 'files' in finish.data], [result.merge_sha, result.head_sha, false]);
+  const task = loadTasks(sb.env).get('DEMO-001');
+  assert.deepEqual([task.size, task.merged_sha, typeof task.merged_at], [null, result.head_sha, 'string'], 'merged, and nothing is said of its size');
+  assert.equal(git(sb, root, 'log', '-1', '--format=%s').trim(), 'Merge feat/DEMO-001 (DEMO-001)');
+});
+
+// `git branch -d` asks whether the branch is in the one the main checkout is on. At a later
+// try that may be another branch, and the task's branch was then left without a word.
+test('the branch of a merged task goes when the main checkout is elsewhere, and is said to be left when it has more on it', (t) => {
+  const { sb, root } = setup(t, 'wt-branch');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+  git(sb, root, 'switch', '-q', '-c', 'other', 'HEAD~1'); // a branch the merge is not in
+  assert.equal(tryGit(['branch', '-d', 'feat/DEMO-001'], { cwd: root, env: sb.env }).ok, false, 'git would not');
+
+  assert.deepEqual(listWorktrees(sb.env), []);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '');
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001'), null);
+
+  git(sb, root, 'switch', '-q', 'dev');
+  startTask(sb.env, { taskId: 'DEMO-002', cwd: root, type: 'feature', risk: 'low' });
+  const second = newWorktree(sb.env, { taskId: 'DEMO-002' });
+  commitIn(sb, second.path, 'src/more.mjs', 'export const more = 2;\n');
+  finishWorktree(sb.env, { taskId: 'DEMO-002', remove: refuses });
+  // the folder goes by hand, and the branch gets a commit the merge does not have
+  git(sb, root, 'worktree', 'remove', '--force', second.path);
+  git(sb, root, 'switch', '-q', 'feat/DEMO-002');
+  commitIn(sb, root, 'src/later.mjs', 'export const later = 3;\n', 'feat: later');
+  git(sb, root, 'switch', '-q', 'other');
+
+  const left = { state: 'kept', detail: 'a branch with commits made after the merge', branch: 'feat/DEMO-002' };
+  for (let i = 0; i < 2; i++) assert.deepEqual(sweepWorktrees(sb.env), [{ task_id: 'DEMO-002', project_id: 'demo-api', ...left }]);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*', '--format=%(refname:short)').trim(), 'feat/DEMO-002');
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-002').cleanup, 'kept');
+  assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => [e.task_id, e.data.state]), [['DEMO-001', 'waiting'], ['DEMO-001', 'removed'], ['DEMO-002', 'waiting'], ['DEMO-002', 'kept']]);
+
+  const said = runAsdk(sb, ['wt', 'finish', 'DEMO-002'], { cwd: root });
+  assert.equal(said.status, 0, said.stdout + said.stderr);
+  assert.match(said.stdout, /the worktree is removed and its branch was left: it has a branch with commits made after the merge \(feat\/DEMO-002\)/);
+  assert.match(said.stdout, /git branch -D feat\/DEMO-002/);
+});
+
 test('what was changed in a worktree after its merge is kept, committed or not', (t) => {
   const { sb, root } = setup(t, 'wt-changed');
   const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
@@ -445,7 +545,8 @@ test('a project that says who it is needs no registering, and its own file names
 test('each time wt finish does not merge, the reason and the commit are recorded; a merge records the size', (t) => {
   const { sb, root } = setup(t, 'wt-refused', 'high');
   const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
-  const refused = () => eventsOf(sb, 'wt.refused').map((e) => e.data);
+  // The id of the change is held by a test of its own, below.
+  const refused = () => eventsOf(sb, 'wt.refused').map(({ data: { change_id: id, ...data } }) => (assert.match(id, /^[0-9a-f]{40}$/), data));
 
   // The gate fails.
   commitIn(sb, wt.path, 'test/unit/broken.test.mjs', "import { test } from 'node:test';\ntest('no', () => { throw new Error('no'); });\n");
@@ -489,4 +590,36 @@ test('each time wt finish does not merge, the reason and the commit are recorded
   const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
   assert.deepEqual([row.sent_back, row.asked_person, row.flaky_gates, row.files_changed, row.lines_changed, row.lines_test, row.lines_code], [2, 1, 0, 1, 2, 2, 0]);
   assert.ok(row.gate_min >= 0 && row.review_wait_h >= 0);
+});
+
+test('a change that waits while the integration branch moves keeps its id: it is not sent back, and asked about once', (t) => {
+  const { sb, root } = setup(t, 'wt-change-id', 'medium');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/extra.mjs', 'export const x = 1;\n');
+  const ids = () => eventsOf(sb, 'wt.refused').map((e) => e.data.change_id);
+
+  // A review is asked for. Another task is merged meanwhile, into a file this one does not touch.
+  const a = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(a.reason, 'reviews');
+  commitIn(sb, root, 'docs/other.md', 'another task\n', 'docs: another task');
+  const b = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(b.reason, 'reviews');
+  assert.notEqual(b.head_sha, a.head_sha, 'the rebase gave the change another commit');
+  assert.equal(ids()[1], ids()[0], 'and it is the change it was');
+
+  // The agent changes its work: another change.
+  commitIn(sb, wt.path, 'src/extra.mjs', 'export const x = 2;\n', 'fix: two');
+  const c = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.notEqual(ids()[2], ids()[1]);
+
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: c.head_sha });
+  const merged = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(merged.merged, true, merged.reason);
+  assert.equal(eventsOf(sb, 'wt.finish')[0].data.change_id, ids()[2]);
+
+  // Three stops for a review on three commits, of two versions; neither was refused for what it is.
+  const record = loadTasks(sb.env).get('DEMO-001');
+  assert.deepEqual([record.refusals.length, new Set(record.refusals.map((r) => r.sha)).size, new Set(record.refusals.map((r) => r.change)).size, record.merged_change], [3, 3, 2, ids()[2]]);
+  const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
+  assert.deepEqual([row.asked_person, row.sent_back, row.conflicts], [2, 0, 0]);
 });

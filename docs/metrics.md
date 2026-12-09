@@ -44,8 +44,11 @@ every try, and it is still the change it was. `sent_back`, `asked_person` and
 `review_wait_h` are counted by version, and a version is told by the id of the
 change: a hash of its diff against the integration branch, without the blob
 ids, without where in a file a hunk is, and without how alike git finds a
-renamed file and the file it was. Each `wt.refused` and `wt.finish` event
-carries it as `change_id`.
+renamed file and the file it was. A `wt.finish` event carries it as
+`change_id`, and so does a `wt.refused` event, but for one: a stop for a rebase
+conflict has none, because the change could not be put on the integration
+branch and nothing of it was judged. When the id cannot be made, the event is
+written without it.
 
 - Two commits are one version when they add and delete the same lines in the
   same surroundings. A file the integration branch changed elsewhere does not

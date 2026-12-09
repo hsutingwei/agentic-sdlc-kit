@@ -390,6 +390,23 @@ test('while a directory link cannot be taken out git is not asked, and a later c
   assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '');
 });
 
+test('a size that cannot be counted is left out: the merge is on record all the same', (t) => {
+  const { sb, root } = setup(t, 'wt-no-size');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const fails = () => {
+    throw new Error('git diff failed');
+  };
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001', measure: fails });
+  assert.deepEqual([result.merged, result.cleanup], [true, { state: 'removed' }]);
+  const [finish] = eventsOf(sb, 'wt.finish');
+  assert.deepEqual([finish.data.merge_sha, finish.data.head_sha, 'files' in finish.data], [result.merge_sha, result.head_sha, false]);
+  const task = loadTasks(sb.env).get('DEMO-001');
+  assert.deepEqual([task.size, task.merged_sha, typeof task.merged_at], [null, result.head_sha, 'string'], 'merged, and nothing is said of its size');
+  assert.equal(git(sb, root, 'log', '-1', '--format=%s').trim(), 'Merge feat/DEMO-001 (DEMO-001)');
+});
+
 test('what was changed in a worktree after its merge is kept, committed or not', (t) => {
   const { sb, root } = setup(t, 'wt-changed');
   const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });

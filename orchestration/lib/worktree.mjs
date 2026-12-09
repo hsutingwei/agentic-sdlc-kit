@@ -245,7 +245,7 @@ export function newWorktree(env, { taskId, slug, now }) {
  *             scope?: object | null, scope_accepted?: boolean, reviews?: object, head_sha?: string, merge_sha?: string,
  *             cleanup?: { state: 'removed' | 'waiting' | 'kept', detail?: string }, path?: string }}
  */
-export function finishWorktree(env, { taskId, gate: requested, now, remove, dropLinks }) {
+export function finishWorktree(env, { taskId, gate: requested, now, remove, dropLinks, measure = changeSize }) {
   const record = loadTaskRecords(env).get(taskId);
   if (!record) throw ruleError(`task ${taskId} has not been started`);
   const { project, integration } = projectOf(env, record);
@@ -323,6 +323,13 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   // The merge is recorded before anything is tidied up: what follows may not succeed.
   const mergedMarker = { ...marker, merged: { head_sha: verified, merge_sha: mergeSha } };
   writeWorktreeMarker(env, mergedMarker);
+  // The size is a count for later. One that cannot be made is left out: the merge is on record whatever a count does.
+  let size = {};
+  try {
+    size = measure(root, env, { base, head: verified });
+  } catch {
+    // no size: the report leaves its columns empty for this task
+  }
   appendEvent(
     env,
     makeEvent(
@@ -332,7 +339,7 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
         project_id: project.id,
         task_id: taskId,
         worktree: taskId,
-        data: { branch, gate, risk: run.summary.risk.effective, head_sha: verified, merge_sha: mergeSha, integration, scope_checked: scope !== null, outside_scope: outside, ...changeSize(root, env, { base, head: verified }) },
+        data: { branch, gate, risk: run.summary.risk.effective, head_sha: verified, merge_sha: mergeSha, integration, scope_checked: scope !== null, outside_scope: outside, ...size },
       },
       now,
     ),

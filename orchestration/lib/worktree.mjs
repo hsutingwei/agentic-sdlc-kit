@@ -82,11 +82,33 @@ function removeIfEmpty(dir) {
 }
 
 /**
+ * Deletes the branch of a merged task. `git branch -d` judges "merged" by the branch the
+ * main checkout is on, and at a later try that may be another one. The marker says which
+ * commit was merged and the project says into what, so that is asked instead: a branch
+ * that still ends at the merged commit, with that commit in the integration branch, has
+ * nothing the merge does not have.
+ *
+ * @returns {string | null} what is left, completing "it has ...", or null when the branch is gone
+ */
+function dropBranch(env, { root, branch, merged, integration }) {
+  const at = { cwd: root, env };
+  const tip = tryGit(['rev-parse', '--verify', '-q', `refs/heads/${branch}`], at);
+  if (!tip.ok) return null;
+  if (tryGit(['branch', '-q', '-d', branch], at).ok) return null;
+  if (tip.stdout.trim() !== merged.head_sha) return 'a branch with commits made after the merge';
+  if (!integration || !tryGit(['merge-base', '--is-ancestor', merged.head_sha, `refs/heads/${integration}`], at).ok) {
+    return `a branch whose commit is not in ${integration ?? 'the integration branch'}`;
+  }
+  return tryGit(['branch', '-q', '-D', branch], at).ok ? null : 'a branch git could not delete';
+}
+
+/**
  * Removes the worktree and the branch of a merged task, when nothing is lost by it.
  *
  *   removed   the folder and the branch are gone
  *   waiting   the folder could not be removed (a session has it open); nothing of the task is in it
- *   kept      the folder has something the merge does not have, and is not touched
+ *   kept      the folder or the branch has something the merge does not have, and is not touched;
+ *             with `branch`, the folder is gone and it is the branch that was left
  *
  * git removes the files of a worktree before the folder, so a folder in use is left
  * empty and git no longer knows it: only an empty folder is ever removed here.
@@ -94,9 +116,9 @@ function removeIfEmpty(dir) {
  * git is not asked while a directory link is in what it would remove: on Windows it
  * goes through the link and empties what the link points at (core/dir-links.mjs).
  *
- * @returns {{ state: 'removed' | 'waiting' | 'kept', detail?: string }}
+ * @returns {{ state: 'removed' | 'waiting' | 'kept', detail?: string, branch?: string }}
  */
-function cleanUp(env, { root, marker, remove = gitRemove, dropLinks = dropDirLinks }) {
+function cleanUp(env, { root, marker, integration, remove = gitRemove, dropLinks = dropDirLinks }) {
   const { path: wtPath, branch } = marker;
   if (existsSync(path.join(wtPath, '.git'))) {
     const status = tryGit(['status', '--porcelain'], { cwd: wtPath, env });
@@ -111,17 +133,18 @@ function cleanUp(env, { root, marker, remove = gitRemove, dropLinks = dropDirLin
   }
   // git has let go of the worktree, so the branch can go, whatever is left of the folder.
   tryGit(['worktree', 'prune'], { cwd: root, env });
-  tryGit(['branch', '-q', '-d', branch], { cwd: root, env });
+  const branchLeft = dropBranch(env, { root, branch, merged: marker.merged, integration });
   if (existsSync(wtPath) && !removeIfEmpty(wtPath)) {
     const files = readdirSync(wtPath, { recursive: true, withFileTypes: true }).some((entry) => !entry.isDirectory());
     return files ? { state: 'kept', detail: 'files that are not of the merged commit' } : { state: 'waiting' };
   }
-  return { state: 'removed' };
+  // A branch that stays is said, not passed over: the marker stays with it, and every later try asks again.
+  return branchLeft ? { state: 'kept', detail: branchLeft, branch } : { state: 'removed' };
 }
 
 /** Tidies up after a merge, keeps the marker to what is so, and records what became of the worktree when that is news. */
-function settle(env, { root, marker, remove, dropLinks, now }) {
-  const cleanup = cleanUp(env, { root, marker, remove, dropLinks });
+function settle(env, { root, marker, integration, remove, dropLinks, now }) {
+  const cleanup = cleanUp(env, { root, marker, integration, remove, dropLinks });
   if (cleanup.state === 'removed') removeWorktreeMarker(env, marker.project_id, marker.slot);
   else if (marker.cleanup !== cleanup.state) writeWorktreeMarker(env, { ...marker, cleanup: cleanup.state });
   if (marker.cleanup !== cleanup.state) {
@@ -144,7 +167,7 @@ export function sweepWorktrees(env, { projectId = null, now } = {}) {
       config ??= loadConfig(env);
       const project = findProject(config, marker.project_id);
       if (!project) continue;
-      swept.push({ task_id: marker.task_id, project_id: marker.project_id, ...settle(env, { root: project.root, marker, now }) });
+      swept.push({ task_id: marker.task_id, project_id: marker.project_id, ...settle(env, { root: project.root, marker, integration: integrationBranch(project.root, project), now }) });
     } catch {
       // The next sweep tries again.
     }
@@ -251,7 +274,7 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   const { project, integration } = projectOf(env, record);
   const marker = readWorktreeMarker(env, project.id, taskId);
   if (marker?.merged) {
-    return { merged: true, already: true, ...marker.merged, path: marker.path, cleanup: settle(env, { root: project.root, marker, remove, dropLinks, now }) };
+    return { merged: true, already: true, ...marker.merged, path: marker.path, cleanup: settle(env, { root: project.root, marker, integration, remove, dropLinks, now }) };
   }
   const task = activeTask(env, taskId);
   if (!marker || !existsSync(marker.path)) throw ruleError(`task ${taskId} has no worktree`);
@@ -344,5 +367,5 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
       now,
     ),
   );
-  return { merged: true, ...outcome, merge_sha: mergeSha, path: wtPath, cleanup: settle(env, { root, marker: mergedMarker, remove, dropLinks, now }) };
+  return { merged: true, ...outcome, merge_sha: mergeSha, path: wtPath, cleanup: settle(env, { root, marker: mergedMarker, integration, remove, dropLinks, now }) };
 }

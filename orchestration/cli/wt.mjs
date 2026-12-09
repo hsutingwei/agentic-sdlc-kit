@@ -2,6 +2,7 @@
 // asdk wt finish <ID> [--gate <name>]
 // asdk wt list [--json]
 
+import { existsSync } from 'node:fs';
 import { parse } from '../../core/cli.mjs';
 import { usageError } from '../../core/errors.mjs';
 import { briefPath } from '../../governance/gate/brief.mjs';
@@ -30,6 +31,12 @@ const LATER = 'It is removed at the next wt new, wt list or task end. Nothing ha
 function sayCleanup(result, out) {
   const { cleanup } = result;
   if (cleanup.state === 'removed') return;
+  // The folder is gone and it is the branch that stayed.
+  if (cleanup.branch && !existsSync(result.path)) {
+    out(`the worktree is removed and its branch was left: it has ${cleanup.detail} (${cleanup.branch})`);
+    out(`It is tried again at the next wt new, wt list or task end. To delete it yourself when nothing on it is needed: git branch -D ${cleanup.branch}`);
+    return;
+  }
   out(`the worktree ${LEFT[cleanup.state]}${cleanup.detail ? `: it has ${cleanup.detail}` : ''} (${result.path})`);
   out(cleanup.state === 'waiting' ? LATER : 'Nothing in it is removed. Take what you need out of it, then delete the folder yourself.');
 }

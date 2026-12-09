@@ -407,6 +407,43 @@ test('a size that cannot be counted is left out: the merge is on record all the 
   assert.equal(git(sb, root, 'log', '-1', '--format=%s').trim(), 'Merge feat/DEMO-001 (DEMO-001)');
 });
 
+// `git branch -d` asks whether the branch is in the one the main checkout is on. At a later
+// try that may be another branch, and the task's branch was then left without a word.
+test('the branch of a merged task goes when the main checkout is elsewhere, and is said to be left when it has more on it', (t) => {
+  const { sb, root } = setup(t, 'wt-branch');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  finishWorktree(sb.env, { taskId: 'DEMO-001', remove: refuses });
+  git(sb, root, 'switch', '-q', '-c', 'other', 'HEAD~1'); // a branch the merge is not in
+  assert.equal(tryGit(['branch', '-d', 'feat/DEMO-001'], { cwd: root, env: sb.env }).ok, false, 'git would not');
+
+  assert.deepEqual(listWorktrees(sb.env), []);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '');
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001'), null);
+
+  git(sb, root, 'switch', '-q', 'dev');
+  startTask(sb.env, { taskId: 'DEMO-002', cwd: root, type: 'feature', risk: 'low' });
+  const second = newWorktree(sb.env, { taskId: 'DEMO-002' });
+  commitIn(sb, second.path, 'src/more.mjs', 'export const more = 2;\n');
+  finishWorktree(sb.env, { taskId: 'DEMO-002', remove: refuses });
+  // the folder goes by hand, and the branch gets a commit the merge does not have
+  git(sb, root, 'worktree', 'remove', '--force', second.path);
+  git(sb, root, 'switch', '-q', 'feat/DEMO-002');
+  commitIn(sb, root, 'src/later.mjs', 'export const later = 3;\n', 'feat: later');
+  git(sb, root, 'switch', '-q', 'other');
+
+  const left = { state: 'kept', detail: 'a branch with commits made after the merge', branch: 'feat/DEMO-002' };
+  for (let i = 0; i < 2; i++) assert.deepEqual(sweepWorktrees(sb.env), [{ task_id: 'DEMO-002', project_id: 'demo-api', ...left }]);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*', '--format=%(refname:short)').trim(), 'feat/DEMO-002');
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-002').cleanup, 'kept');
+  assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => [e.task_id, e.data.state]), [['DEMO-001', 'waiting'], ['DEMO-001', 'removed'], ['DEMO-002', 'waiting'], ['DEMO-002', 'kept']]);
+
+  const said = runAsdk(sb, ['wt', 'finish', 'DEMO-002'], { cwd: root });
+  assert.equal(said.status, 0, said.stdout + said.stderr);
+  assert.match(said.stdout, /the worktree is removed and its branch was left: it has a branch with commits made after the merge \(feat\/DEMO-002\)/);
+  assert.match(said.stdout, /git branch -D feat\/DEMO-002/);
+});
+
 test('what was changed in a worktree after its merge is kept, committed or not', (t) => {
   const { sb, root } = setup(t, 'wt-changed');
   const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });

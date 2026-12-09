@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEMO-002 的審查: Clear the done items in one call</title>
+<style>
+:root { color-scheme: light dark; --fg: #1b1f24; --muted: #59636e; --bg: #ffffff; --card: #f6f8fa; --line: #d1d9e0; --add: #dafbe1; --del: #ffebe9; --warn: #fff8c5; --bad: #cf222e; --good: #1a7f37; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --muted: #9198a1; --bg: #0d1117; --card: #151b23; --line: #3d444d; --add: #12261e; --del: #3c1618; --warn: #3a2d00; --bad: #ff7b72; --good: #3fb950; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
+h2 { font-size: 1.2rem; margin: 2.25rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1rem; margin: 1.1rem 0 .4rem; }
+p { margin: .5rem 0; }
+.meta, .muted { color: var(--muted); font-size: .9rem; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size: .86rem; }
+code { background: var(--card); padding: .1em .3em; border-radius: 4px; overflow-wrap: anywhere; }
+table { border-collapse: collapse; width: 100%; margin: .5rem 0; }
+th, td { border: 1px solid var(--line); padding: .35rem .55rem; text-align: left; vertical-align: top; }
+th { background: var(--card); font-weight: 600; }
+ul { margin: .4rem 0; padding-left: 1.3rem; }
+.box { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: .75rem 1rem; }
+.gaps { background: var(--warn); }
+.pass { color: var(--good); font-weight: 600; }
+.fail, .error { color: var(--bad); font-weight: 600; }
+.tag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 .55em; font-size: .8rem; margin-left: .4em; }
+.tag.risk { border-color: var(--bad); color: var(--bad); }
+details { border: 1px solid var(--line); border-radius: 8px; margin: .5rem 0; }
+summary { cursor: pointer; padding: .45rem .7rem; background: var(--card); border-radius: 8px; }
+pre { margin: 0; padding: .5rem 0; overflow-x: auto; }
+pre span { display: block; padding: 0 .7rem; white-space: pre; }
+.add { background: var(--add); } .del { background: var(--del); } .hunk { color: var(--muted); }
+.cmd { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; margin: .3rem 0 .8rem; overflow-x: auto; white-space: pre; }
+</style>
+</head>
+<body>
+<main>
+<h1>DEMO-002 的審查: Clear the done items in one call</h1>
+<p class="meta">commit cd53b086684a · 要合併到 dev · 產生於 2026-12-09T03:12:28.912Z</p>
+<section id="asked"><h2>要你決定什麼</h2>
+<div class="box"><p><strong>DEMO-002 的 commit cd53b086684a 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它。</li></ul></div>
+</section>
+<section id="why"><h2>為什麼要你看</h2>
+<p>任務宣告的風險是 low，改到的路徑把它拉高到 medium。</p>
+<table><thead><tr><th>路徑</th><th>風險</th><th>原因</th></tr></thead><tbody><tr><td><code>src/server.mjs</code></td><td>medium</td><td>public HTTP contract</td></tr></tbody></table>
+<p>風險 medium 的改動，專案要求關卡 G2，以及1 次審查（agent 或人都可以）。這個 commit 目前記有 0 次通過的審查。</p>
+</section>
+<section id="gaps"><h2>沒被驗到的</h2>
+<p class="muted">只列出紀錄能確定的事。這是缺口清單，不是對這個改動的評價。</p>
+<div class="box gaps"><ul><li>改到了會拉高風險的路徑，但這次改動沒有任何測試檔：<ul><li><code>src/server.mjs</code></li></ul></li><li>agent 的報告和實際的 commit 不一致：<ul><li><code>the change touches a file that changed_files leaves out: src/todos.mjs</code></li></ul></li><li>報告說這些檢查通過了，但套件沒有這個 commit 的紀錄：<ul><li><code>ui</code></li></ul></li><li>專案設有在執行中的應用程式上驗證的情境，但這個 commit 沒有跑過（asdk verify run --record）。</li></ul></div>
+</section>
+<section id="reviewers"><h2>Reviewer agent</h2>
+<h3>Reviewer 1（sonnet）: 有疑慮</h3><p>A reviewer written by hand for this example, not a model. Clearing works for the items that are done. It also sets the next id back, so the next item that is added takes the id of an item that is still there and replaces it.</p>
+<ul><li><strong>要處理</strong> After clearing, a new item takes the id of an item that is still there and replaces it <code>src/todos.mjs</code><br>clearDone sets nextId to the number of items left plus one. With items 1 (done) and 2, clearing leaves item 2 and sets nextId to 2: the next add overwrites item 2.<br><span class="muted">已用失敗的測試證明</span></li><li><strong>可以考慮</strong> No test was added for the new call or for clearDone <code>src/server.mjs</code><br>The change adds a way to delete many items at once to the HTTP layer, and the tests of the project are as they were.</li></ul>
+</section>
+<section id="diff"><h2>改動內容</h2>
+<p>2 個檔案，新增 15 行，刪除 0 行。被風險規則點到的檔案排在最前面。</p>
+<details open><summary><code>src/server.mjs</code><span class="tag risk">medium: public HTTP contract</span><span class="tag">程式</span> <span class="muted">+4 −0</span></summary><pre><span class="hunk">@@ -38,6 +38,10 @@ export function createServer(store = createStore()) {</span><span class="ctx">       if (url.pathname === &#39;/todos&#39;) {</span><span class="ctx">         if (req.method === &#39;GET&#39;) return send(res, 200, store.list());</span><span class="ctx">         if (req.method === &#39;POST&#39;) return send(res, 201, store.add(await readJson(req)));</span><span class="add">+        if (req.method === &#39;DELETE&#39;) {</span><span class="add">+          if (url.searchParams.get(&#39;done&#39;) !== &#39;true&#39;) return send(res, 400, { error: &#39;only done=true can be cleared&#39; });</span><span class="add">+          return send(res, 200, { removed: store.clearDone() });</span><span class="add">+        }</span><span class="ctx">         return send(res, 405, { error: &#39;method not allowed&#39; });</span><span class="ctx">       }</span><span class="ctx">       const match = /^\/todos\/([1-9][0-9]*)$/.exec(url.pathname);</span></pre></details>
+<details><summary><code>src/todos.mjs</code><span class="tag">程式</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
+</section>
+<section id="machines"><h2>機器檢查過什麼</h2>
+<h3>關卡 G2：pass</h3>
+<table><thead><tr><th>步驟</th><th>種類</th><th>結果</th><th>秒數</th></tr></thead><tbody><tr><td>syntax check</td><td>lint</td><td><span class="pass">pass</span></td><td>0.2</td></tr><tr><td>rules from mistakes</td><td>lint</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>agent references</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>deny rules in sync</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>unit tests</td><td>unit</td><td><span class="pass">pass</span></td><td>0.1</td></tr><tr><td>integration tests</td><td>integration</td><td><span class="pass">pass</span></td><td>0.2</td></tr></tbody></table>
+<p>範圍：2 個改到的檔案都在簡報的範圍內。</p>
+<p>agent 的報告對照 commit：ISSUES（agent 說：completed）。</p>
+</section>
+<section id="agent"><h2>agent 自己怎麼說</h2>
+<p>Added DELETE /todos?done=true, which removes the items that are done.</p>
+<table><thead><tr><th></th><th>驗收條件</th><th>agent 的說法</th><th>它給的證據</th></tr></thead><tbody><tr><td>AC1</td><td>DELETE /todos?done=true removes every item that is done and answers 200 with {&quot;removed&quot;: n}.</td><td><code>met</code></td><td>DELETE /todos?done=true answers 200 with the number removed</td></tr><tr><td>AC2</td><td>Items that are not done are left as they are.</td><td><code>met</code></td><td>clearDone skips the items that are not done</td></tr><tr><td>AC3</td><td>DELETE /todos without done=true answers 400 and removes nothing.</td><td><code>met</code></td><td>without done=true the call answers 400</td></tr></tbody></table>
+</section>
+<section id="course"><h2>這個任務的經過</h2>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>關卡執行次數</td><td>2</td></tr><tr><td>被退回的版本數</td><td>1</td></tr><tr><td>同一個 commit 關卡先失敗後通過</td><td>0</td></tr><tr><td>要人審查的 commit 數</td><td>1</td></tr><tr><td>這次改動，依檔案種類</td><td>程式 15 · 測試 0 · 文件 0 · 設定 0</td></tr></tbody></table>
+</section>
+<section id="commands"><h2>決定之後</h2>
+<p>你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。</p>
+<p>可以合併：</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha cd53b086684a3701bbbef0f8a9b5a8f4cb0d93be</code>
+<p>不可以：</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha cd53b086684a3701bbbef0f8a9b5a8f4cb0d93be</code>
+<p>接著：</p><code class="cmd">asdk wt finish DEMO-002</code>
+</section>
+</main>
+</body>
+</html>

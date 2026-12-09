@@ -7,6 +7,15 @@ until 1.0 the command line and file formats may still change.
 
 ### The reviewer's page
 
+- New: [`examples/review-page/`](examples/review-page/) has a second page, for
+  a commit a reviewer agent did not accept: a path that raises the risk with no
+  test changed, a report that leaves a file out and calls a check passed that
+  was never run, and a finding with a test that fails on the commit. The first
+  example is a commit on which nothing was found unchecked, so those parts of
+  the page were empty there.
+- The agent and the reviewer of the example are scripts, and the page says that
+  the reviewer is one. The gate, the report check, the run of the reviewer's
+  test and the page are the kit's own.
 - Corrected in [ADR-0012](docs/adr/0012-review-page.md): its list of what
   "what was not checked" can hold left out a brief that cannot be read. The
   page has listed it since R4.

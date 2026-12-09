@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createSandbox, git, makeDemoRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
 import { tryGit } from '../../core/git.mjs';
@@ -346,6 +346,48 @@ test('the empty folder git leaves is removed; a folder with a file in it never i
   for (let i = 0; i < 2; i++) assert.deepEqual(sweepWorktrees(sb.env).map((w) => [w.task_id, w.state]), [['DEMO-002', 'kept']]);
   assert.equal(readFileSync(path.join(second.path, 'notes.txt'), 'utf8'), 'mine\n');
   assert.deepEqual(eventsOf(sb, 'wt.cleanup').map((e) => [e.task_id, e.data.state]), [['DEMO-001', 'removed'], ['DEMO-002', 'kept']]);
+});
+
+// A directory link in what git ignores is what a linking package manager or `npm link` leaves.
+// On Windows git goes through it and empties what it points at; elsewhere git removes the
+// link itself, so there this test passes with or without the step it is for.
+test('a directory link in the worktree is taken out before git removes it: what it points at stays', (t) => {
+  const { sb } = setup(t, 'wt-link');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  const shared = path.join(sb.root, '共用 套件', 'pkg');
+  mkdirSync(shared, { recursive: true });
+  writeFileSync(path.join(shared, 'index.js'), 'shared');
+  mkdirSync(path.join(wt.path, 'node_modules'));
+  symlinkSync(shared, path.join(wt.path, 'node_modules', 'pkg'), 'junction');
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual([result.merged, result.cleanup], [true, { state: 'removed' }]);
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(readFileSync(path.join(shared, 'index.js'), 'utf8'), 'shared', 'what the link led to is not the worktree\'s to empty');
+});
+
+test('while a directory link cannot be taken out git is not asked, and a later call tries again', (t) => {
+  const { sb, root } = setup(t, 'wt-link-left');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/due.mjs', 'export const due = 1;\n');
+  let asked = 0;
+  const counts = (wtPath, options) => {
+    asked++;
+    return tryGit(['worktree', 'remove', wtPath], options);
+  };
+  const left = { ok: false, removed: 0, detail: '1 directory link(s) that could not be taken out' };
+
+  const result = finishWorktree(sb.env, { taskId: 'DEMO-001', remove: counts, dropLinks: () => left });
+  assert.deepEqual([result.merged, result.cleanup], [true, { state: 'waiting', detail: left.detail }]);
+  assert.equal(asked, 0, 'git would go through the link');
+  assert.equal(existsSync(path.join(wt.path, 'src', 'due.mjs')), true);
+  assert.equal(readWorktreeMarker(sb.env, 'demo-api', 'DEMO-001').cleanup, 'waiting');
+  assert.equal(eventsOf(sb, 'wt.finish').length, 1);
+
+  assert.deepEqual(listWorktrees(sb.env), [], 'the next call finds no link and removes the worktree');
+  assert.equal(existsSync(wt.path), false);
+  assert.equal(git(sb, root, 'branch', '--list', 'feat/*').trim(), '');
 });
 
 test('what was changed in a worktree after its merge is kept, committed or not', (t) => {

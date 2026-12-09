@@ -18,6 +18,7 @@
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs';
 import path from 'node:path';
+import { dropDirLinks } from '../../core/dir-links.mjs';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean, tryGit } from '../../core/git.mjs';
 import { integrationBranch, worktreeCopyFiles } from '../../core/project.mjs';
@@ -90,15 +91,21 @@ function removeIfEmpty(dir) {
  * git removes the files of a worktree before the folder, so a folder in use is left
  * empty and git no longer knows it: only an empty folder is ever removed here.
  *
+ * git is not asked while a directory link is in what it would remove: on Windows it
+ * goes through the link and empties what the link points at (core/dir-links.mjs).
+ *
  * @returns {{ state: 'removed' | 'waiting' | 'kept', detail?: string }}
  */
-function cleanUp(env, { root, marker, remove = gitRemove }) {
+function cleanUp(env, { root, marker, remove = gitRemove, dropLinks = dropDirLinks }) {
   const { path: wtPath, branch } = marker;
   if (existsSync(path.join(wtPath, '.git'))) {
     const status = tryGit(['status', '--porcelain'], { cwd: wtPath, env });
     if (!status.ok) return { state: 'kept', detail: 'git cannot read the folder' };
     if (status.stdout.trim() !== '') return { state: 'kept', detail: 'changes that are not committed' };
     if (headSha(wtPath, env) !== marker.merged.head_sha) return { state: 'kept', detail: 'commits made after the merge' };
+    // A link that is still there may be gone at the next try; a folder that cannot be read is not git's to judge.
+    const links = dropLinks(wtPath, env);
+    if (!links.ok) return { state: 'waiting', detail: links.detail };
     remove(wtPath, { cwd: root, env });
     if (existsSync(path.join(wtPath, '.git'))) return { state: 'waiting' };
   }
@@ -113,8 +120,8 @@ function cleanUp(env, { root, marker, remove = gitRemove }) {
 }
 
 /** Tidies up after a merge, keeps the marker to what is so, and records what became of the worktree when that is news. */
-function settle(env, { root, marker, remove, now }) {
-  const cleanup = cleanUp(env, { root, marker, remove });
+function settle(env, { root, marker, remove, dropLinks, now }) {
+  const cleanup = cleanUp(env, { root, marker, remove, dropLinks });
   if (cleanup.state === 'removed') removeWorktreeMarker(env, marker.project_id, marker.slot);
   else if (marker.cleanup !== cleanup.state) writeWorktreeMarker(env, { ...marker, cleanup: cleanup.state });
   if (marker.cleanup !== cleanup.state) {
@@ -238,13 +245,13 @@ export function newWorktree(env, { taskId, slug, now }) {
  *             scope?: object | null, scope_accepted?: boolean, reviews?: object, head_sha?: string, merge_sha?: string,
  *             cleanup?: { state: 'removed' | 'waiting' | 'kept', detail?: string }, path?: string }}
  */
-export function finishWorktree(env, { taskId, gate: requested, now, remove }) {
+export function finishWorktree(env, { taskId, gate: requested, now, remove, dropLinks }) {
   const record = loadTaskRecords(env).get(taskId);
   if (!record) throw ruleError(`task ${taskId} has not been started`);
   const { project, integration } = projectOf(env, record);
   const marker = readWorktreeMarker(env, project.id, taskId);
   if (marker?.merged) {
-    return { merged: true, already: true, ...marker.merged, path: marker.path, cleanup: settle(env, { root: project.root, marker, remove, now }) };
+    return { merged: true, already: true, ...marker.merged, path: marker.path, cleanup: settle(env, { root: project.root, marker, remove, dropLinks, now }) };
   }
   const task = activeTask(env, taskId);
   if (!marker || !existsSync(marker.path)) throw ruleError(`task ${taskId} has no worktree`);
@@ -330,5 +337,5 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove }) {
       now,
     ),
   );
-  return { merged: true, ...outcome, merge_sha: mergeSha, path: wtPath, cleanup: settle(env, { root, marker: mergedMarker, remove, now }) };
+  return { merged: true, ...outcome, merge_sha: mergeSha, path: wtPath, cleanup: settle(env, { root, marker: mergedMarker, remove, dropLinks, now }) };
 }

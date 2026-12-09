@@ -5,6 +5,12 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### The reviewer's page
+
+- Corrected in [ADR-0012](docs/adr/0012-review-page.md): its list of what
+  "what was not checked" can hold left out a brief that cannot be read. The
+  page has listed it since R4.
+
 ### Fixed: what `wt finish` does after the merge
 
 - **A directory link in a worktree.** On Windows `git worktree remove` goes

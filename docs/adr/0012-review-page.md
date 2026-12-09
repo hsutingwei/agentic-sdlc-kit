@@ -35,8 +35,8 @@ verdict and the counts were recorded ([ADR-0010](0010-report-verification.md)).
    disagrees with the commit; a check the report calls passed and the kit has no
    result of; no report checked; no gate run; scenarios the project has and that
    were not run; changes not committed; an integration branch that has moved; no
-   brief. It is a list of gaps, not a judgement, and it says "nothing was found"
-   when there is none.
+   brief; a brief that cannot be read. It is a list of gaps, not a judgement,
+   and it says "nothing was found" when there is none.
 
 4. **The change, with the risky files first.** Files a risk rule names, highest
    risk first and opened; then code, tests, settings, docs. A file is cut at 400

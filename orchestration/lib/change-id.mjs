@@ -6,8 +6,10 @@
 // a person was asked) cannot be counted per commit: one version would count twice.
 //
 // The id is a hash of the diff against the integration branch, without what a rebase
-// alters and the change does not: the blob ids, and where in a file a hunk is. The
-// lines of the change and the lines around them are in it, so two commits have one id
+// alters and the change does not: the blob ids, where in a file a hunk is, and how
+// alike git finds a renamed file and the file it was (a share of the whole file, which
+// another task's lines in that file alter). That a file was renamed, from what and to
+// what, stays in it. The lines of the change and the lines around them are in it, so two commits have one id
 // when they add and delete the same lines in the same surroundings. A file that the
 // integration branch changed elsewhere does not alter it; a line changed right next to
 // the change does, and so does any edit of the change itself. Binary files are in it
@@ -26,8 +28,8 @@ export function idOfDiff(diff) {
   const hash = createHash('sha256');
   for (const line of diff.split(LF)) {
     // Lines of a file's content start with a space, a plus or a minus, and a binary
-    // patch has no space in a line: neither is taken for one of these two.
-    if (line.startsWith('index ')) continue;
+    // patch has no space in a line: neither is taken for one of these.
+    if (line.startsWith('index ') || line.startsWith('similarity index ') || line.startsWith('dissimilarity index ')) continue;
     hash.update(line.startsWith('@@ ') ? '@@' : line);
     hash.update(LF);
   }

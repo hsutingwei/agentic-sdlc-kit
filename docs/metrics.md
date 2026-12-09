@@ -42,17 +42,21 @@ An example built from fictional data is in
 change that waits while other tasks are merged is therefore another commit at
 every try, and it is still the change it was. `sent_back`, `asked_person` and
 `review_wait_h` are counted by version, and a version is told by the id of the
-change: a hash of its diff against the integration branch, without the blob ids
-and without where in a file a hunk is. Each `wt.refused` and `wt.finish` event
+change: a hash of its diff against the integration branch, without the blob
+ids, without where in a file a hunk is, and without how alike git finds a
+renamed file and the file it was. Each `wt.refused` and `wt.finish` event
 carries it as `change_id`.
 
 - Two commits are one version when they add and delete the same lines in the
   same surroundings. A file the integration branch changed elsewhere does not
   alter the id. A line changed right next to the change does: such a version
   counts as another, as every version did before ids were recorded.
+- A renamed file is in the id by its two names and by the lines changed in it.
+  When another task changes the file so much that git no longer reads a rename,
+  the diff is a file deleted and a file added, and the id is another.
 - An event from before ids were recorded has none, and its commit stands for
-  it. A task that was under way when the kit was updated can have one version
-  counted twice.
+  it. A task that was under way when the kit was updated, or when the way the
+  id is made was changed, can have one version counted twice.
 - A review is still recorded on a commit and counts for that commit only: after
   a rebase the commit is another, and `wt finish` asks again. `asked_person`
   counts that as one version asked about.

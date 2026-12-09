@@ -20,6 +20,9 @@ until 1.0 the command line and file formats may still change.
   before, it left no record. It is not a version sent back.
 - A gate that failed and passed after the integration branch had moved, with
   the change as it was, counts neither as sent back nor as flaky.
+- A change that renamed a file and edited it got another id when another task
+  added lines to that file: the diff says how alike the two files are, as a
+  share of the whole file. That line is no longer in the id; the two names are.
 
 ### The reviewer's page
 

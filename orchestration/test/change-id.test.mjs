@@ -16,6 +16,10 @@ test('the id of a diff leaves out the blob ids and where a hunk is, and nothing 
   assert.match(id, /^[0-9a-f]{40}$/);
   assert.equal(idOfDiff(diff('index 3333333..4444444 100644', '@@ -42,2 +42,3 @@ function two() {', 'new')), id, 'other blobs, another place in the file');
   assert.notEqual(idOfDiff(diff('index 1111111..2222222 100644', '@@ -10,2 +10,3 @@ function one() {', 'newer')), id, 'another line added');
+  // How alike git finds a renamed file and the file it was is not the change; the rename is.
+  const renamed = (alike, to) => lines('diff --git a/a.txt b/' + to, 'similarity index ' + alike, 'rename from a.txt', 'rename to ' + to, '--- a/a.txt', '+++ b/' + to, '@@ -1 +1 @@', '-x', '+y');
+  assert.equal(idOfDiff(renamed('91%', 'b.txt')), idOfDiff(renamed('97%', 'b.txt')));
+  assert.notEqual(idOfDiff(renamed('91%', 'b.txt')), idOfDiff(renamed('91%', 'c.txt')));
   // A line of the change that reads like a header is a line of the change.
   assert.notEqual(idOfDiff(lines('diff --git a/a b/a', '--- a/a', '+++ b/a', '@@ -1 +1,2 @@', ' x', '+index 1')), idOfDiff(lines('diff --git a/a b/a', '--- a/a', '+++ b/a', '@@ -1 +1,2 @@', ' x', '+index 2')));
 });
@@ -71,6 +75,26 @@ test('a change keeps its id when the integration branch moves, in another file o
   commit('fix: the picture');
   const third = idOf();
   assert.equal(new Set([first, second, third]).size, 3);
+
+  // A file renamed and edited, while another task adds to the file under its old name:
+  // git finds the two more alike after the rebase, and the change is the one it was.
+  git(sb, repo, 'switch', '-q', 'main');
+  git(sb, repo, 'switch', '-q', '-c', 'rename');
+  git(sb, repo, 'mv', 'src/a.mjs', 'src/改名 的.mjs');
+  write('src/改名 的.mjs', lines('// a line another task added', ...body.slice(0, 4), 'export const edited = true;', ...body.slice(5)));
+  commit('refactor: another name, and a line');
+  const renamedFirst = idOf('rename');
+  const alike = () => git(sb, repo, 'diff', '-M', 'main...rename').split(LF).find((l) => l.startsWith('similarity index '));
+  const alikeFirst = alike();
+  assert.ok(alikeFirst, 'git reads it as a rename');
+  git(sb, repo, 'switch', '-q', 'main');
+  write('src/a.mjs', lines('// a line another task added', ...body, ...Array.from({ length: 30 }, (_, i) => `export const more${i} = ${i};`)));
+  commit('feat: yet another task');
+  git(sb, repo, 'switch', '-q', 'rename');
+  git(sb, repo, 'rebase', '-q', 'main');
+  assert.notEqual(alike(), alikeFirst, 'git finds the two files more alike than before');
+  assert.equal(idOf('rename'), renamedFirst, 'of the same change');
+  git(sb, repo, 'switch', '-q', 'task');
 
   // What cannot be told is null, and nothing is thrown.
   assert.equal(changeId(repo, sb.env, { base: head('main'), head: '0'.repeat(40) }), null);

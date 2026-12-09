@@ -38,18 +38,18 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>Review of DEMO-002: Clear the done items in one call</h1>
-<p class="meta">commit cd53b086684a · to be merged into dev · written 2026-12-09T03:12:28.912Z</p>
+<p class="meta">commit 4ea01e36530c · to be merged into dev · written 2026-12-09T05:18:48.387Z</p>
 <section id="asked"><h2>What you are asked</h2>
-<div class="box"><p><strong>Whether commit cd53b086684a of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it.</li></ul></div>
+<div class="box"><p><strong>Whether commit 4ea01e36530c of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.</li></ul></div>
 </section>
 <section id="why"><h2>Why a person</h2>
-<p>The task was declared low risk. Paths it changes raise it to medium.</p>
-<table><thead><tr><th>Path</th><th>Risk</th><th>Why</th></tr></thead><tbody><tr><td><code>src/server.mjs</code></td><td>medium</td><td>public HTTP contract</td></tr></tbody></table>
-<p>For medium risk the project asks for gate G2 and 1 review(s) by an agent or a person. On this commit 0 passing review(s) are recorded.</p>
+<p>The task was declared low risk. Paths it changes raise it to high.</p>
+<table><thead><tr><th>Path</th><th>Risk</th><th>Why</th></tr></thead><tbody><tr><td><code>src/server.mjs</code></td><td>medium</td><td>public HTTP contract</td></tr><tr><td><code>src/todos.mjs</code></td><td>high</td><td>the store: a wrong write loses items a client saved</td></tr></tbody></table>
+<p>For high risk the project asks for gate G2 and 1 review(s) by an agent, 1 review(s) by a person. On this commit 0 passing review(s) are recorded.</p>
 </section>
 <section id="gaps"><h2>What was not checked</h2>
 <p class="muted">Only what the kit&#39;s records say for certain. A list of gaps, not a judgement of the change.</p>
-<div class="box gaps"><ul><li>The change touches paths that raise the risk, and changes no test file:<ul><li><code>src/server.mjs</code></li></ul></li><li>The agent&#39;s report disagrees with the commit:<ul><li><code>the change touches a file that changed_files leaves out: src/todos.mjs</code></li></ul></li><li>The report calls these checks passed, and the kit has no result of them for this commit:<ul><li><code>ui</code></li></ul></li><li>The project has scenarios for the running application, and none was run on this commit (asdk verify run --record).</li></ul></div>
+<div class="box gaps"><ul><li>The change touches paths that raise the risk, and changes no test file:<ul><li><code>src/server.mjs</code></li><li><code>src/todos.mjs</code></li></ul></li><li>The agent&#39;s report disagrees with the commit:<ul><li><code>the change touches a file that changed_files leaves out: src/todos.mjs</code></li></ul></li><li>The report calls these checks passed, and the kit has no result of them for this commit:<ul><li><code>ui</code></li></ul></li><li>The project has scenarios for the running application, and none was run on this commit (asdk verify run --record).</li></ul></div>
 </section>
 <section id="reviewers"><h2>Reviewer agents</h2>
 <h3>Reviewer 1 (sonnet): Concerns</h3><p>A reviewer written by hand for this example, not a model. Clearing works for the items that are done. It also sets the next id back, so the next item that is added takes the id of an item that is still there and replaces it.</p>
@@ -57,8 +57,8 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 </section>
 <section id="diff"><h2>The change</h2>
 <p>2 file(s), 15 line(s) added, 0 deleted. Files that a risk rule names come first.</p>
+<details open><summary><code>src/todos.mjs</code><span class="tag risk">high: the store: a wrong write loses items a client saved</span><span class="tag">code</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
 <details open><summary><code>src/server.mjs</code><span class="tag risk">medium: public HTTP contract</span><span class="tag">code</span> <span class="muted">+4 −0</span></summary><pre><span class="hunk">@@ -38,6 +38,10 @@ export function createServer(store = createStore()) {</span><span class="ctx">       if (url.pathname === &#39;/todos&#39;) {</span><span class="ctx">         if (req.method === &#39;GET&#39;) return send(res, 200, store.list());</span><span class="ctx">         if (req.method === &#39;POST&#39;) return send(res, 201, store.add(await readJson(req)));</span><span class="add">+        if (req.method === &#39;DELETE&#39;) {</span><span class="add">+          if (url.searchParams.get(&#39;done&#39;) !== &#39;true&#39;) return send(res, 400, { error: &#39;only done=true can be cleared&#39; });</span><span class="add">+          return send(res, 200, { removed: store.clearDone() });</span><span class="add">+        }</span><span class="ctx">         return send(res, 405, { error: &#39;method not allowed&#39; });</span><span class="ctx">       }</span><span class="ctx">       const match = /^\/todos\/([1-9][0-9]*)$/.exec(url.pathname);</span></pre></details>
-<details><summary><code>src/todos.mjs</code><span class="tag">code</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
 </section>
 <section id="machines"><h2>What machines checked</h2>
 <h3>Gate G2: pass</h3>
@@ -74,9 +74,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Gate runs</td><td>2</td></tr><tr><td>Versions sent back</td><td>1</td></tr><tr><td>A gate failed, then passed on the same commit</td><td>0</td></tr><tr><td>Commits a person was asked about</td><td>1</td></tr><tr><td>This change, by kind of file</td><td>code 15 · tests 0 · docs 0 · settings 0</td></tr></tbody></table>
 </section>
 <section id="commands"><h2>When you have decided</h2>
-<p>Your review is recorded on this exact commit. Then wt finish gates it once more and merges it.</p>
-<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha cd53b086684a3701bbbef0f8a9b5a8f4cb0d93be</code>
-<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha cd53b086684a3701bbbef0f8a9b5a8f4cb0d93be</code>
+<p>Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.</p>
+<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
+<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
 <p>Then:</p><code class="cmd">asdk wt finish DEMO-002</code>
 </section>
 </main>

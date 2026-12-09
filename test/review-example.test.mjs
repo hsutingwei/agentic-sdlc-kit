@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSandbox } from './helpers/sandbox.mjs';
 import { renderPage } from '../governance/review/page-html.mjs';
-import { EXAMPLE_TASK, reviewedExample } from '../tools/lib/review-example.mjs';
+import { DEMO_TEMPLATE } from '../tools/lib/demo.mjs';
+import { EXAMPLE_RULE, EXAMPLE_TASK, reviewedExample } from '../tools/lib/review-example.mjs';
 
 const KIT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LF = String.fromCharCode(10);
@@ -18,7 +19,7 @@ const MACHINE_PATH = new RegExp(`(?<![A-Za-z])[A-Za-z]:[${BACKSLASH}${BACKSLASH}
 // The hashes, the times and the seconds of a gate step are those of one run.
 const masked = (html) => html.replace(/[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z/g, '<time>').replace(/[0-9a-f]{12,}/g, '<hash>').replace(/<td>[0-9]+[.][0-9]<[/]td>/g, '<td>n</td>');
 
-test('the example of a failed review: the gate passes, the report disagrees, the finding is proven on the commit, nothing is merged', (t) => {
+test('the example of a failed review at high risk: the gate passes, the report disagrees, the finding is proven on the commit, nothing is merged', (t) => {
   const sb = createSandbox(t, 'review-example');
   const root = sb.join('範例 資料夾');
   mkdirSync(root);
@@ -28,11 +29,16 @@ test('the example of a failed review: the gate passes, the report disagrees, the
   assert.deepEqual(stops, ['reviews', 'review_failed']);
   assert.deepEqual(page.stops.map((stop) => stop.kind), ['review_failed']);
   assert.equal(page.gate.result, 'pass', 'the tests of the project do not see the defect');
-  assert.deepEqual([page.task.id, page.risk.declared, page.risk.effective, page.rule.passes], [EXAMPLE_TASK, 'low', 'medium', 0]);
+  // The store is high risk by a rule of the example's own project: the policy asks for an agent and a person,
+  // and a passing review by the person would leave the agent's review owed. The page says so.
+  assert.deepEqual([page.task.id, page.risk.declared, page.risk.effective, page.rule.passes], [EXAMPLE_TASK, 'low', 'high', 0]);
+  assert.deepEqual([page.rule.reviews, page.after_pass], [{ any: 0, agent: 1, human: 1 }, { agent: 1, human: 0, any: 0 }]);
+  assert.ok(page.risk.matches.some((match) => match.path === 'src/todos.mjs' && match.reason === EXAMPLE_RULE.reason));
+  assert.equal(readFileSync(path.join(DEMO_TEMPLATE, '.asdk', 'risk-paths.json'), 'utf8').includes('src/todos.mjs'), false, 'the demo project has no such rule: the example adds it to its own copy');
 
   // What was not checked, from the records: no test with the risky file, and a report that does not hold.
   assert.deepEqual(page.gaps.map((gap) => gap.kind), ['risk_without_test', 'report_disagrees', 'claims_unrecorded', 'no_verification']);
-  assert.deepEqual(page.gaps[0].items, ['src/server.mjs']);
+  assert.deepEqual(page.gaps[0].items, ['src/server.mjs', 'src/todos.mjs']);
   assert.match(page.gaps[1].items.join(LF), /changed_files leaves out: src\/todos[.]mjs/);
   assert.deepEqual(page.gaps[2].items, ['ui']);
   assert.deepEqual([report.verdict, page.check.verdict], ['ISSUES', 'ISSUES']);
@@ -45,9 +51,9 @@ test('the example of a failed review: the gate passes, the report disagrees, the
   assert.deepEqual(reviewer.findings.map((f) => [f.id, f.class, f.proven === true, f.proof]), [['F1', 'act_on', true, 'proven'], ['F2', 'consider', false, null]]);
   assert.match(reviewer.summary, /^A reviewer written by hand for this example, not a model[.]/, 'the page says who the reviewer is');
 
-  // The risky file is first; the file with the defect is in the change.
-  assert.deepEqual(page.files.map((file) => [file.path, file.risk?.risk ?? null]), [['src/server.mjs', 'medium'], ['src/todos.mjs', null]]);
-  assert.ok(page.files[1].lines.some((line) => line.includes('nextId = items.size + 1')));
+  // The file of the highest risk is first, and it is the one with the defect.
+  assert.deepEqual(page.files.map((file) => [file.path, file.risk?.risk ?? null]), [['src/todos.mjs', 'high'], ['src/server.mjs', 'medium']]);
+  assert.ok(page.files[0].lines.some((line) => line.includes('nextId = items.size + 1')));
 
   // The example pages in the repository are that page, the hashes and the times of their own run aside.
   for (const language of ['en', 'zh-TW']) {
@@ -56,6 +62,7 @@ test('the example of a failed review: the gate passes, the report disagrees, the
     assert.equal(masked(html), masked(`${renderPage({ ...page, language })}${LF}`), `${file} is not the page of the example; run "node tools/make-review-example.mjs"`);
     assert.equal(MACHINE_PATH.test(html), false, `${file} shows a path of a machine`);
     assert.ok(html.includes('A reviewer written by hand for this example, not a model.'));
+    assert.ok(html.includes(language === 'en' ? 'and the merge then still needs: 1 review(s) by an agent.' : '但之後合併還缺：1 次 agent 的審查。'));
   }
 
   // It lived in its own home: the home it was started with has no record and no settings.

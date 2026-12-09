@@ -14,6 +14,9 @@ until 1.0 the command line and file formats may still change.
   agent's. The page now says what a passing review by the reader leaves owed,
   in what is asked and above the commands. Where one review is enough, it
   reads as before.
+- The second example is a change of high risk: a rule of its own project makes
+  the store high risk, so the file with the defect is first and open, and the
+  page shows the sentence above.
 - New: [`examples/review-page/`](examples/review-page/) has a second page, for
   a commit a reviewer agent did not accept: a path that raises the risk with no
   test changed, a report that leaves a file out and calls a check passed that

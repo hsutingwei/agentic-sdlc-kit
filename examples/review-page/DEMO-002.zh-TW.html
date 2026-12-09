@@ -38,18 +38,18 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>DEMO-002 的審查: Clear the done items in one call</h1>
-<p class="meta">commit cd53b086684a · 要合併到 dev · 產生於 2026-12-09T03:12:28.912Z</p>
+<p class="meta">commit 4ea01e36530c · 要合併到 dev · 產生於 2026-12-09T05:18:48.387Z</p>
 <section id="asked"><h2>要你決定什麼</h2>
-<div class="box"><p><strong>DEMO-002 的 commit cd53b086684a 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它。</li></ul></div>
+<div class="box"><p><strong>DEMO-002 的 commit 4ea01e36530c 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：1 次 agent 的審查。</li></ul></div>
 </section>
 <section id="why"><h2>為什麼要你看</h2>
-<p>任務宣告的風險是 low，改到的路徑把它拉高到 medium。</p>
-<table><thead><tr><th>路徑</th><th>風險</th><th>原因</th></tr></thead><tbody><tr><td><code>src/server.mjs</code></td><td>medium</td><td>public HTTP contract</td></tr></tbody></table>
-<p>風險 medium 的改動，專案要求關卡 G2，以及1 次審查（agent 或人都可以）。這個 commit 目前記有 0 次通過的審查。</p>
+<p>任務宣告的風險是 low，改到的路徑把它拉高到 high。</p>
+<table><thead><tr><th>路徑</th><th>風險</th><th>原因</th></tr></thead><tbody><tr><td><code>src/server.mjs</code></td><td>medium</td><td>public HTTP contract</td></tr><tr><td><code>src/todos.mjs</code></td><td>high</td><td>the store: a wrong write loses items a client saved</td></tr></tbody></table>
+<p>風險 high 的改動，專案要求關卡 G2，以及1 次 agent 的審查、1 次人的審查。這個 commit 目前記有 0 次通過的審查。</p>
 </section>
 <section id="gaps"><h2>沒被驗到的</h2>
 <p class="muted">只列出紀錄能確定的事。這是缺口清單，不是對這個改動的評價。</p>
-<div class="box gaps"><ul><li>改到了會拉高風險的路徑，但這次改動沒有任何測試檔：<ul><li><code>src/server.mjs</code></li></ul></li><li>agent 的報告和實際的 commit 不一致：<ul><li><code>the change touches a file that changed_files leaves out: src/todos.mjs</code></li></ul></li><li>報告說這些檢查通過了，但套件沒有這個 commit 的紀錄：<ul><li><code>ui</code></li></ul></li><li>專案設有在執行中的應用程式上驗證的情境，但這個 commit 沒有跑過（asdk verify run --record）。</li></ul></div>
+<div class="box gaps"><ul><li>改到了會拉高風險的路徑，但這次改動沒有任何測試檔：<ul><li><code>src/server.mjs</code></li><li><code>src/todos.mjs</code></li></ul></li><li>agent 的報告和實際的 commit 不一致：<ul><li><code>the change touches a file that changed_files leaves out: src/todos.mjs</code></li></ul></li><li>報告說這些檢查通過了，但套件沒有這個 commit 的紀錄：<ul><li><code>ui</code></li></ul></li><li>專案設有在執行中的應用程式上驗證的情境，但這個 commit 沒有跑過（asdk verify run --record）。</li></ul></div>
 </section>
 <section id="reviewers"><h2>Reviewer agent</h2>
 <h3>Reviewer 1（sonnet）: 有疑慮</h3><p>A reviewer written by hand for this example, not a model. Clearing works for the items that are done. It also sets the next id back, so the next item that is added takes the id of an item that is still there and replaces it.</p>
@@ -57,8 +57,8 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 </section>
 <section id="diff"><h2>改動內容</h2>
 <p>2 個檔案，新增 15 行，刪除 0 行。被風險規則點到的檔案排在最前面。</p>
+<details open><summary><code>src/todos.mjs</code><span class="tag risk">high: the store: a wrong write loses items a client saved</span><span class="tag">程式</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
 <details open><summary><code>src/server.mjs</code><span class="tag risk">medium: public HTTP contract</span><span class="tag">程式</span> <span class="muted">+4 −0</span></summary><pre><span class="hunk">@@ -38,6 +38,10 @@ export function createServer(store = createStore()) {</span><span class="ctx">       if (url.pathname === &#39;/todos&#39;) {</span><span class="ctx">         if (req.method === &#39;GET&#39;) return send(res, 200, store.list());</span><span class="ctx">         if (req.method === &#39;POST&#39;) return send(res, 201, store.add(await readJson(req)));</span><span class="add">+        if (req.method === &#39;DELETE&#39;) {</span><span class="add">+          if (url.searchParams.get(&#39;done&#39;) !== &#39;true&#39;) return send(res, 400, { error: &#39;only done=true can be cleared&#39; });</span><span class="add">+          return send(res, 200, { removed: store.clearDone() });</span><span class="add">+        }</span><span class="ctx">         return send(res, 405, { error: &#39;method not allowed&#39; });</span><span class="ctx">       }</span><span class="ctx">       const match = /^\/todos\/([1-9][0-9]*)$/.exec(url.pathname);</span></pre></details>
-<details><summary><code>src/todos.mjs</code><span class="tag">程式</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
 </section>
 <section id="machines"><h2>機器檢查過什麼</h2>
 <h3>關卡 G2：pass</h3>
@@ -74,9 +74,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>關卡執行次數</td><td>2</td></tr><tr><td>被退回的版本數</td><td>1</td></tr><tr><td>同一個 commit 關卡先失敗後通過</td><td>0</td></tr><tr><td>要人審查的 commit 數</td><td>1</td></tr><tr><td>這次改動，依檔案種類</td><td>程式 15 · 測試 0 · 文件 0 · 設定 0</td></tr></tbody></table>
 </section>
 <section id="commands"><h2>決定之後</h2>
-<p>你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。</p>
-<p>可以合併：</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha cd53b086684a3701bbbef0f8a9b5a8f4cb0d93be</code>
-<p>不可以：</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha cd53b086684a3701bbbef0f8a9b5a8f4cb0d93be</code>
+<p>你的審查會記在這一個 commit 上。只有你的審查通過還不能合併：還缺 1 次 agent 的審查。補齊之後，wt finish 會再過一次關卡並合併。</p>
+<p>可以合併：</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
+<p>不可以：</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
 <p>接著：</p><code class="cmd">asdk wt finish DEMO-002</code>
 </section>
 </main>

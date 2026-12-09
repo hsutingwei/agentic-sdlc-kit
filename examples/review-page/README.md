@@ -16,7 +16,7 @@ needs no network and loads nothing.
 | Task | The moment | Pages |
 | --- | --- | --- |
 | DEMO-001 | Everything a machine can check has passed, and a review is still missing. Nothing was found unchecked; no reviewer agent has looked. | [English](DEMO-001.en.html), [Traditional Chinese](DEMO-001.zh-TW.html) |
-| DEMO-002 | The gate passed and a reviewer agent did not accept the commit. Four things were not checked, and one finding is proven. | [English](DEMO-002.en.html), [Traditional Chinese](DEMO-002.zh-TW.html) |
+| DEMO-002 | A change of high risk. The gate passed and a reviewer agent did not accept the commit. Four things were not checked, and one finding is proven. | [English](DEMO-002.en.html), [Traditional Chinese](DEMO-002.zh-TW.html) |
 
 ## DEMO-001: a review is missing
 
@@ -32,20 +32,31 @@ never run. The tests of the project pass. The change has a defect they do not
 see: after clearing, the next item that is added takes the id of an item that
 is still there and replaces it.
 
+The task was declared low risk. One of the two files is the store of the
+items, which a rule of the project makes high risk, so the policy asks for a
+review by an agent and one by a person. The page says what that means for the
+reader: a passing review by them overrules the failed review, and the merge
+then still needs a review by an agent.
+
+That rule is not in [`examples/demo-api`](../demo-api/). The example adds it
+to its own copy of the project before the task starts, because the task of
+`npm run demo` changes the store too.
+
 What is a script, and what is not:
 
 | Scripted | Done by the kit, as on a real task |
 | --- | --- |
-| the brief, the agent's commit and its report | the gate on the commit, and the risk raised by the path |
+| the risk rule for the store, the brief, the agent's commit and its report | the gate on the commit, and the risk raised by the path |
 | the reviewer's verdict: [written by hand](../../tools/lib/example-reviewer.mjs), not by a model, and the page says so in the reviewer's summary | the check of the report against the commit; the run of the reviewer's test on the commit, which fails, so the finding counts as proven; the refusal to merge; the page |
 
 So the page shows what a reviewer's finding looks like to a person. It does not
 show that a model finds this defect: for what reviewer agents found in
 arranged cases and in an experiment, see [docs/findings.md](../../docs/findings.md).
 
-The file with the defect, `src/todos.mjs`, is second on the page and closed:
-the order of the files follows the risk rules of the project, and no rule names
-that file. The finding above the change names it.
+The file with the defect, `src/todos.mjs`, is first on the page and open,
+because the rule names it. The order of the files follows the risk rules of
+the project only: a file that a finding names and no rule names is not moved
+up, and stays closed.
 
 ## Where they come from
 

@@ -4,14 +4,19 @@
 // The page of `npm run demo` is written at the moment everything a machine can check
 // has passed, so its two most telling parts are empty: nothing was left unchecked and
 // no reviewer had looked. This task is the other case. A scripted agent adds a call to
-// the HTTP layer with no test, and hands in a report that leaves a file out and calls
-// a check passed that nobody ran. The gate passes. A reviewer does not accept the
-// change, with a test that fails on it.
+// the HTTP layer and to the store with no test, and hands in a report that leaves a
+// file out and calls a check passed that nobody ran. The gate passes. A reviewer does
+// not accept the change, with a test that fails on it.
 //
-// What is scripted: the brief, the agent's commit and report, and the reviewer's
-// verdict (example-reviewer.mjs). What is not: the gate, the risk raised by the path,
-// the report check, the run of the reviewer's test on the commit, and the page. The
-// defect is really in the change, and the test really fails on it.
+// The project of this example has one risk rule more than examples/demo-api: its owner
+// has made the store high risk, so the policy asks for a review by an agent and one by
+// a person. The demo project itself is left as it is, because the task of
+// `npm run demo` changes the store too.
+//
+// What is scripted: the rule, the brief, the agent's commit and report, and the
+// reviewer's verdict (example-reviewer.mjs). What is not: the gate, the risk raised by
+// the path, the report check, the run of the reviewer's test on the commit, and the
+// page. The defect is really in the change, and the test really fails on it.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -30,6 +35,7 @@ const LF = String.fromCharCode(10);
 const REVIEWER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'example-reviewer.mjs');
 
 export const EXAMPLE_TASK = 'DEMO-002';
+export const EXAMPLE_RULE = { paths: ['src/todos.mjs'], risk: 'high', reason: 'the store: a wrong write loses items a client saved' };
 
 const BRIEF = {
   schema_version: 1,
@@ -98,6 +104,14 @@ export function reviewedExample({ root, baseEnv = process.env }) {
     if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr}`);
     return r.stdout.trim();
   };
+
+  // The owner of the project: the store is high risk. The rule is on dev, where the kit reads it.
+  const rulesFile = path.join(demo, '.asdk', 'risk-paths.json');
+  const rules = JSON.parse(readFileSync(rulesFile, 'utf8'));
+  rules.rules.push(EXAMPLE_RULE);
+  writeFileSync(rulesFile, `${JSON.stringify(rules, null, 2)}${LF}`);
+  git(demo, 'add', '-A');
+  git(demo, 'commit', '-q', '-m', 'chore: the store is high risk');
 
   // The planner: the brief is on dev before the task starts, so its scope counts.
   const briefText = `${JSON.stringify(BRIEF, null, 2)}${LF}`;

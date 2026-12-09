@@ -15,6 +15,10 @@
 // that got changes of its own after the merge must not be. Both are left, the
 // command still ends well, and the worktree is removed later without anyone
 // running anything again: at the next `wt new`, `wt list` or `task end`.
+//
+// Nothing outside the worktree is touched by the tidying: a directory link in it
+// is taken out before git is asked to remove the folder, because git on Windows
+// would go through it (core/dir-links.mjs).
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmdirSync } from 'node:fs';
 import path from 'node:path';

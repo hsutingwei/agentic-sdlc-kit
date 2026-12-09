@@ -5,6 +5,24 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Fixed: what `wt finish` does after the merge
+
+- **A directory link in a worktree.** On Windows `git worktree remove` goes
+  through a directory link (a junction) in what git ignores, such as one a
+  linking package manager or `npm link` leaves in `node_modules`, and empties
+  the folder it points at, outside the worktree. It ends with 0 and says
+  nothing. Seen with Git for Windows 2.41. The kit now takes such links out
+  before it asks git, without following any; while one cannot be removed the
+  worktree waits for the next try. The checkout a reviewer's proof runs in is
+  removed the same way.
+- **A size that cannot be counted** no longer holds back the `wt.finish` event.
+  Before, a failing `git diff` after the merge left a merged task without a
+  merge time in the report.
+- **The branch of a merged task** is deleted also when the cleanup is tried
+  again with the main checkout on another branch. Before, git refused, nobody
+  looked, and the branch stayed. A branch with commits made after the merge is
+  left, and `wt finish` and `wt list` say so.
+
 ### The first stop: what a reader sees
 
 - New: [docs/findings.md](docs/findings.md), every experiment on one page: what

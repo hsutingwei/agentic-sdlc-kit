@@ -8,8 +8,9 @@
 // the order a decision needs it:
 //
 //   what is asked, why a person, WHAT WAS NOT CHECKED, findings with their
-//   proofs, the diff with the risky files first, what machines checked, what
-//   the agent said, how the task went, and the commands last.
+//   proofs, the diff with the risky files first and then the files a finding
+//   names, what machines checked, what the agent said, how the task went, and
+//   the commands last.
 //
 // "Not checked" holds only what the kit can tell for certain from its records.
 // It is a list of gaps, not a judgement of the change.
@@ -135,6 +136,28 @@ export function pageModel(env, { taskId, now = new Date() }) {
   const gate = latest(data('gates', project.id, head), head, (s) => s.finished_at)?.value ?? null;
   const evidence = latest(data('evidence', project.id, head), head, (e) => e.finished_at);
   const check = latest(data('agent-reports', project.id, head), head, (c) => c.checked_at)?.value ?? null;
+  // Where a finding points: a file of this change, a file the commit has and does not change, or
+  // a path the commit has not. Its line is kept only when the file has that line at this commit.
+  const changedSet = new Set(changed);
+  const kinds = new Map();
+  const kindAt = (file) => {
+    if (!kinds.has(file)) {
+      const r = tryGit(['cat-file', '-t', `${head}:${file}`], { cwd: wt, env });
+      kinds.set(file, r.ok ? r.stdout.trim() : null);
+    }
+    return kinds.get(file);
+  };
+  const hasLine = (file, line) => {
+    const r = tryGit(['cat-file', '-p', `${head}:${file}`], { cwd: wt, env });
+    return r.ok && line <= r.stdout.split(LF).length - (r.stdout.endsWith(LF) ? 1 : 0);
+  };
+  const placeOf = (f) => {
+    if (typeof f.file !== 'string' || f.file === '') return { where: null, line: null };
+    const kind = kindAt(f.file);
+    // A folder is neither: the commit has it, and what it changes in it is not for the page to guess.
+    const where = changedSet.has(f.file) ? 'changed' : kind === 'blob' ? 'unchanged' : kind === null ? 'absent' : null;
+    return { where, line: kind === 'blob' && Number.isInteger(f.line) && f.line >= 1 && hasLine(f.file, f.line) ? f.line : null };
+  };
   const reviewers = [];
   for (const run of task.review_runs.filter((r) => r.sha === head)) {
     const file = data(...String(run.dir ?? '').split('/'), 'verdict.json');
@@ -146,19 +169,23 @@ export function pageModel(env, { taskId, now = new Date() }) {
     const proofOf = new Map(proofs.map((p) => [p.id, p.status]));
     // Proven first, then what is to act on, then the rest: the order a person needs them in.
     const weight = (f) => (f.proven ? 0 : f.class === 'act_on' ? 1 : f.class === 'consider' ? 2 : 3);
-    const findings = final.findings.map((f) => ({ ...f, proof: f.proven_by === 'scope' ? 'scope' : (proofOf.get(f.id) ?? null) })).sort((a, b) => weight(a) - weight(b));
+    const findings = final.findings.map((f) => ({ ...f, ...placeOf(f), proof: f.proven_by === 'scope' ? 'scope' : (proofOf.get(f.id) ?? null) })).sort((a, b) => weight(a) - weight(b));
     reviewers.push({ reviewer: run.reviewer, model: run.model, status: 'done', decision: final.decision, summary: verdict.summary, criteria: verdict.criteria, findings });
   }
 
-  // The diff: files a risk rule names first (highest risk first), then by kind.
+  // The diff: files a risk rule names first (highest risk first), then files a finding names, then by kind.
+  const namedBy = new Map();
+  for (const r of reviewers) {
+    for (const f of r.findings ?? []) if (f.where === 'changed') namedBy.set(f.file, [...(namedBy.get(f.file) ?? []), { reviewer: r.reviewer, id: f.id, class: f.class, proven: Boolean(f.proven) }]);
+  }
   const riskOf = new Map();
   for (const match of minimum.matches) if (!riskOf.has(match.path) || RISKS.indexOf(match.risk) > RISKS.indexOf(riskOf.get(match.path).risk)) riskOf.set(match.path, match);
   const outside = new Map((scope?.outside ?? []).map((o) => [o.path, o]));
   let budget = MAX_TOTAL_LINES;
   const files = filesOfDiff(git(['diff', '--no-color', '-M', `${base}...${head}`], { cwd: wt, env }))
-    .map((f) => ({ ...f, kind: kindOf(f.path), risk: riskOf.get(f.path) ?? null, outside: outside.get(f.path) ?? null }))
+    .map((f) => ({ ...f, kind: kindOf(f.path), risk: riskOf.get(f.path) ?? null, outside: outside.get(f.path) ?? null, findings: namedBy.get(f.path) ?? [] }))
     .sort((a, b) => {
-      const rank = (f) => (f.outside ? -1 : f.risk ? RISKS.length - RISKS.indexOf(f.risk.risk) : RISKS.length + 1 + KIND_ORDER.indexOf(f.kind));
+      const rank = (f) => (f.outside ? -1 : f.risk ? RISKS.length - RISKS.indexOf(f.risk.risk) : f.findings.length ? RISKS.length + 0.5 : RISKS.length + 1 + KIND_ORDER.indexOf(f.kind));
       return rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
     })
     .map((f) => {

@@ -34,6 +34,12 @@ until 1.0 the command line and file formats may still change.
   agent's. The page now says what a passing review by the reader leaves owed,
   in what is asked and above the commands. Where one review is enough, it
   reads as before.
+- A file that a finding of a reviewer names is opened and marked with the
+  finding, and comes after the files a risk rule names; before, only a risk
+  rule moved a file up, and the file said nothing of the finding. A finding
+  that names a file the commit does not change, or a path the commit has not,
+  says so. A line the file has not at the commit is not shown. The proven
+  finding of the second example says its line.
 - The second example is a change of high risk: a rule of its own project makes
   the store high risk, so the file with the defect is first and open, and the
   page shows the sentence above.

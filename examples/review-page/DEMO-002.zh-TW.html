@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>DEMO-002 的審查: Clear the done items in one call</h1>
-<p class="meta">commit 4ea01e36530c · 要合併到 dev · 產生於 2026-12-09T05:18:48.387Z</p>
+<p class="meta">commit ed614166258c · 要合併到 dev · 產生於 2026-12-09T15:02:36.985Z</p>
 <section id="asked"><h2>要你決定什麼</h2>
-<div class="box"><p><strong>DEMO-002 的 commit 4ea01e36530c 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：1 次 agent 的審查。</li></ul></div>
+<div class="box"><p><strong>DEMO-002 的 commit ed614166258c 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：1 次 agent 的審查。</li></ul></div>
 </section>
 <section id="why"><h2>為什麼要你看</h2>
 <p>任務宣告的風險是 low，改到的路徑把它拉高到 high。</p>
@@ -53,12 +53,12 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 </section>
 <section id="reviewers"><h2>Reviewer agent</h2>
 <h3>Reviewer 1（sonnet）: 有疑慮</h3><p>A reviewer written by hand for this example, not a model. Clearing works for the items that are done. It also sets the next id back, so the next item that is added takes the id of an item that is still there and replaces it.</p>
-<ul><li><strong>要處理</strong> After clearing, a new item takes the id of an item that is still there and replaces it <code>src/todos.mjs</code><br>clearDone sets nextId to the number of items left plus one. With items 1 (done) and 2, clearing leaves item 2 and sets nextId to 2: the next add overwrites item 2.<br><span class="muted">已用失敗的測試證明</span></li><li><strong>可以考慮</strong> No test was added for the new call or for clearDone <code>src/server.mjs</code><br>The change adds a way to delete many items at once to the HTTP layer, and the tests of the project are as they were.</li></ul>
+<ul><li><strong>要處理</strong> After clearing, a new item takes the id of an item that is still there and replaces it <code>src/todos.mjs:65</code><br>clearDone sets nextId to the number of items left plus one. With items 1 (done) and 2, clearing leaves item 2 and sets nextId to 2: the next add overwrites item 2.<br><span class="muted">已用失敗的測試證明</span></li><li><strong>可以考慮</strong> No test was added for the new call or for clearDone <code>src/server.mjs</code><br>The change adds a way to delete many items at once to the HTTP layer, and the tests of the project are as they were.</li></ul>
 </section>
 <section id="diff"><h2>改動內容</h2>
-<p>2 個檔案，新增 15 行，刪除 0 行。被風險規則點到的檔案排在最前面。</p>
-<details open><summary><code>src/todos.mjs</code><span class="tag risk">high: the store: a wrong write loses items a client saved</span><span class="tag">程式</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
-<details open><summary><code>src/server.mjs</code><span class="tag risk">medium: public HTTP contract</span><span class="tag">程式</span> <span class="muted">+4 −0</span></summary><pre><span class="hunk">@@ -38,6 +38,10 @@ export function createServer(store = createStore()) {</span><span class="ctx">       if (url.pathname === &#39;/todos&#39;) {</span><span class="ctx">         if (req.method === &#39;GET&#39;) return send(res, 200, store.list());</span><span class="ctx">         if (req.method === &#39;POST&#39;) return send(res, 201, store.add(await readJson(req)));</span><span class="add">+        if (req.method === &#39;DELETE&#39;) {</span><span class="add">+          if (url.searchParams.get(&#39;done&#39;) !== &#39;true&#39;) return send(res, 400, { error: &#39;only done=true can be cleared&#39; });</span><span class="add">+          return send(res, 200, { removed: store.clearDone() });</span><span class="add">+        }</span><span class="ctx">         return send(res, 405, { error: &#39;method not allowed&#39; });</span><span class="ctx">       }</span><span class="ctx">       const match = /^\/todos\/([1-9][0-9]*)$/.exec(url.pathname);</span></pre></details>
+<p>2 個檔案，新增 15 行，刪除 0 行。被風險規則點到的檔案排在最前面，接著是審查發現點到的檔案。</p>
+<details open><summary><code>src/todos.mjs</code><span class="tag risk">發現 F1</span><span class="tag risk">high: the store: a wrong write loses items a client saved</span><span class="tag">程式</span> <span class="muted">+11 −0</span></summary><pre><span class="hunk">@@ -54,5 +54,16 @@ export function createStore() {</span><span class="ctx">     remove(id) {</span><span class="ctx">       return items.delete(id);</span><span class="ctx">     },</span><span class="add">+</span><span class="add">+    clearDone() {</span><span class="add">+      let removed = 0;</span><span class="add">+      for (const [id, todo] of items) {</span><span class="add">+        if (!todo.done) continue;</span><span class="add">+        items.delete(id);</span><span class="add">+        removed++;</span><span class="add">+      }</span><span class="add">+      nextId = items.size + 1; // keep the ids small</span><span class="add">+      return removed;</span><span class="add">+    },</span><span class="ctx">   };</span><span class="ctx"> }</span></pre></details>
+<details open><summary><code>src/server.mjs</code><span class="tag">發現 F2</span><span class="tag risk">medium: public HTTP contract</span><span class="tag">程式</span> <span class="muted">+4 −0</span></summary><pre><span class="hunk">@@ -38,6 +38,10 @@ export function createServer(store = createStore()) {</span><span class="ctx">       if (url.pathname === &#39;/todos&#39;) {</span><span class="ctx">         if (req.method === &#39;GET&#39;) return send(res, 200, store.list());</span><span class="ctx">         if (req.method === &#39;POST&#39;) return send(res, 201, store.add(await readJson(req)));</span><span class="add">+        if (req.method === &#39;DELETE&#39;) {</span><span class="add">+          if (url.searchParams.get(&#39;done&#39;) !== &#39;true&#39;) return send(res, 400, { error: &#39;only done=true can be cleared&#39; });</span><span class="add">+          return send(res, 200, { removed: store.clearDone() });</span><span class="add">+        }</span><span class="ctx">         return send(res, 405, { error: &#39;method not allowed&#39; });</span><span class="ctx">       }</span><span class="ctx">       const match = /^\/todos\/([1-9][0-9]*)$/.exec(url.pathname);</span></pre></details>
 </section>
 <section id="machines"><h2>機器檢查過什麼</h2>
 <h3>關卡 G2：pass</h3>
@@ -75,8 +75,8 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 </section>
 <section id="commands"><h2>決定之後</h2>
 <p>你的審查會記在這一個 commit 上。只有你的審查通過還不能合併：還缺 1 次 agent 的審查。補齊之後，wt finish 會再過一次關卡並合併。</p>
-<p>可以合併：</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
-<p>不可以：</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha 4ea01e36530c887ad79b14ea1eec68e89d492a91</code>
+<p>可以合併：</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha ed614166258ce02a11113742f062ba2dec8d3c2f</code>
+<p>不可以：</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha ed614166258ce02a11113742f062ba2dec8d3c2f</code>
 <p>接著：</p><code class="cmd">asdk wt finish DEMO-002</code>
 </section>
 </main>

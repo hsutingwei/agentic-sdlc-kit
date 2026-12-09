@@ -139,6 +139,10 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   assert.ok(sectionOf(page, 'commands').includes('Then wt finish gates it once more and merges it.'));
   assert.ok(sectionOf(page, 'reviewers').includes('Reviewer 1 (sonnet): Concerns') && sectionOf(page, 'reviewers').includes('proven by a failing test'));
   assert.ok(sectionOf(page, 'reviewers').indexOf('The list is wrong') < sectionOf(page, 'reviewers').indexOf('A suspected problem that is not there'));
+  // The proven finding names a file this commit does not change: the page says so, and no file of the change is moved for it.
+  assert.deepEqual(reviewed.reviewers[0].findings.map((f) => [f.id, f.where, f.line]), [['F1', 'unchanged', 20], ['F2', null, null], ['F3', null, null]]);
+  assert.ok(sectionOf(page, 'reviewers').includes('<code>src/todos.mjs:20</code> <span class="muted">(this commit does not change that file)</span>'));
+  assert.deepEqual(reviewed.files.map((f) => [f.path, f.findings]), [['src/server.mjs', []], ['src/big.mjs', []]]);
 
   // The agent's report, checked: what it leaves open and where it disagrees with the commit are gaps.
   const report = {
@@ -208,6 +212,38 @@ test('where the rule asks for an agent and a person, the page says what a passin
   const after = finishWorktree(env, { taskId: 'DEMO-001' });
   assert.deepEqual([after.merged, after.reason, after.reviews.missing], [false, 'reviews', ['1 agent review(s)']]);
   assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).stops, [{ kind: 'reviews_missing', short: owed }]);
+});
+
+test('a file that a finding names comes before the other files, open and marked; a line the file has not is not shown', (t) => {
+  const { sb, env, wt } = setup(t, 'page-named');
+  // A file that would come before the long one by its name, and that nothing names.
+  writeFileSync(path.join(wt, 'src', 'also.mjs'), `export const also = true;${LF}`);
+  git(sb, wt, 'add', '-A');
+  git(sb, wt, 'commit', '-q', '-m', 'feat: one file more');
+  assert.equal(finishWorktree(env, { taskId: 'DEMO-001' }).reason, 'reviews');
+  assert.deepEqual(pageModel(env, { taskId: 'DEMO-001' }).files.map((f) => f.path), ['src/server.mjs', 'src/also.mjs', 'src/big.mjs']);
+
+  runReview({ ...env, FAKE_REVIEW_MODE: 'named' }, { taskId: 'DEMO-001', claude });
+  const model = pageModel(env, { taskId: 'DEMO-001' });
+  const places = Object.fromEntries(model.reviewers[0].findings.map((f) => [f.id, [f.file, f.where, f.line]]));
+  assert.deepEqual(places, { F1: ['src/big.mjs', 'changed', 3], F2: ['src/big.mjs', 'changed', null], F3: ['src/nowhere.mjs', 'absent', null], F4: ['src', null, null] });
+  // The file a risk rule names stays first; the file two findings name is next.
+  assert.deepEqual(model.files.map((f) => [f.path, f.findings.map((n) => n.id)]), [['src/server.mjs', []], ['src/big.mjs', ['F1', 'F2']], ['src/also.mjs', []]]);
+
+  const html = renderPage(model);
+  const diff = sectionOf(html, 'diff');
+  assert.ok(diff.includes('Files that a risk rule names come first, then files that a finding of a reviewer names.'));
+  const blocks = diff.split('<details').slice(1).map((block) => [block.startsWith(' open>'), block.includes('finding F1'), block.includes('finding F2')]);
+  assert.deepEqual(blocks, [[true, false, false], [true, true, true], [false, false, false]]);
+  const said = sectionOf(html, 'reviewers');
+  assert.ok(said.includes('<code>src/big.mjs:3</code>') && said.includes('<code>src/big.mjs</code>') && said.includes('9999') === false, 'a line the file has not is not shown');
+  assert.ok(said.includes('<code>src/nowhere.mjs</code> <span class="muted">(this commit has no file of that name)</span>'));
+  assert.ok(said.includes('<code>src</code>') && said.includes('<code>src</code> <span') === false, 'nothing is said of a folder');
+
+  // Two reviewers can each have an F1: the mark on the file then says whose it is.
+  const two = renderPage({ ...model, reviewers: [...model.reviewers, { ...model.reviewers[0], reviewer: 2 }], language: 'zh-TW' });
+  assert.ok(sectionOf(two, 'diff').includes('Reviewer 1 的發現 F1') && diff.includes('of reviewer') === false);
+  assert.ok(sectionOf(two, 'reviewers').includes('這個 commit 裡沒有這個名稱的檔案'));
 });
 
 test('the page in Traditional Chinese, by the review language of the project; an unknown language is English', (t) => {

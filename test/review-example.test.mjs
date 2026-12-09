@@ -54,6 +54,19 @@ test('the example of a failed review at high risk: the gate passes, the report d
   // The file of the highest risk is first, and it is the one with the defect.
   assert.deepEqual(page.files.map((file) => [file.path, file.risk?.risk ?? null]), [['src/todos.mjs', 'high'], ['src/server.mjs', 'medium']]);
   assert.ok(page.files[0].lines.some((line) => line.includes('nextId = items.size + 1')));
+  // The finding says the line, and the line it says is the one with the defect: counted from the hunk it is in.
+  assert.deepEqual([reviewer.findings[0].file, reviewer.findings[0].where, reviewer.findings[0].line], ['src/todos.mjs', 'changed', 65]);
+  let at = 0;
+  let defect = null;
+  for (const line of page.files[0].lines) {
+    if (line.startsWith('@@')) at = Number(line.split('+')[1].split(',')[0]) - 1;
+    else if (!line.startsWith('-')) {
+      at++;
+      if (line.includes('nextId = items.size + 1')) defect = at;
+    }
+  }
+  assert.equal(defect, reviewer.findings[0].line);
+  assert.deepEqual(page.files.map((file) => file.findings.map((n) => n.id)), [['F1'], ['F2']]);
 
   // The example pages in the repository are that page, the hashes and the times of their own run aside.
   for (const language of ['en', 'zh-TW']) {

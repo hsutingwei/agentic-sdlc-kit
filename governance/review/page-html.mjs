@@ -59,8 +59,10 @@ const TEXT = {
     reviewerFailed: (status) => `gave no usable verdict: ${status}`,
     noFindings: 'No findings.',
     noProof: 'no reproduction was given',
+    findingWhere: { unchanged: 'this commit does not change that file', absent: 'this commit has no file of that name' },
+    tagFinding: (id, reviewer) => (reviewer ? `finding ${id} of reviewer ${reviewer}` : `finding ${id}`),
     diff: 'The change',
-    diffLine: (files, added, deleted) => `${files} file(s), ${added} line(s) added, ${deleted} deleted. Files that a risk rule names come first.`,
+    diffLine: (files, added, deleted) => `${files} file(s), ${added} line(s) added, ${deleted} deleted. Files that a risk rule names come first, then files that a finding of a reviewer names.`,
     tagOutside: 'outside the scope',
     binary: 'A file git takes as binary; its content is not shown.',
     cut: (n, range, file) => `${n} more line(s) are not shown. See them with: git diff ${range} -- ${file}`,
@@ -132,8 +134,10 @@ const TEXT = {
     reviewerFailed: (status) => `沒有給出可用的結論：${status}`,
     noFindings: '沒有發現。',
     noProof: '沒有附重現步驟',
+    findingWhere: { unchanged: '這個 commit 沒有改到這個檔案', absent: '這個 commit 裡沒有這個名稱的檔案' },
+    tagFinding: (id, reviewer) => (reviewer ? `Reviewer ${reviewer} 的發現 ${id}` : `發現 ${id}`),
     diff: '改動內容',
-    diffLine: (files, added, deleted) => `${files} 個檔案，新增 ${added} 行，刪除 ${deleted} 行。被風險規則點到的檔案排在最前面。`,
+    diffLine: (files, added, deleted) => `${files} 個檔案，新增 ${added} 行，刪除 ${deleted} 行。被風險規則點到的檔案排在最前面，接著是審查發現點到的檔案。`,
     tagOutside: '超出範圍',
     binary: 'git 視為二進位的檔案，不顯示內容。',
     cut: (n, range, file) => `還有 ${n} 行沒有顯示。可以用這個指令看：git diff ${range} -- ${file}`,
@@ -250,7 +254,8 @@ export function renderPage(m) {
       reviewers.push(
         list(
           r.findings.map((f) => {
-            const where = f.file ? ` ${code(`${f.file}${f.line ? `:${f.line}` : ''}`)}` : '';
+            const place = t.findingWhere[f.where];
+            const where = f.file ? ` ${code(`${f.file}${f.line ? `:${f.line}` : ''}`)}${place ? ` <span class="muted">(${escapeHtml(place)})</span>` : ''}` : '';
             const proof = f.proof === 'scope' ? h.byScope : f.proof ? h.proof[f.proof] : f.class === 'act_on' || f.downgraded ? t.noProof : null;
             return `<strong>${escapeHtml(h.classes[f.class] ?? f.class)}</strong> ${escapeHtml(f.title)}${where}${f.detail ? `<br>${escapeHtml(f.detail)}` : ''}${proof ? `<br><span class="muted">${escapeHtml(proof)}${f.downgraded ? ` · ${escapeHtml(h.downgraded)}` : ''}</span>` : ''}`;
           }),
@@ -266,13 +271,16 @@ export function renderPage(m) {
   else {
     diff.push(`<p>${escapeHtml(t.diffLine(m.size.files, m.size.lines_added, m.size.lines_deleted))}</p>`);
     const range = `${short(m.base)}...${short(m.head)}`;
+    // A finding is named with its reviewer only where two reviewers could each have an F1.
+    const several = m.reviewers.filter((r) => r.status === 'done').length > 1;
     for (const f of m.files) {
-      const tags = [f.outside ? `<span class="tag risk">${escapeHtml(t.tagOutside)}</span>` : '', f.risk ? `<span class="tag risk">${escapeHtml(f.risk.risk)}${f.risk.reason ? `: ${escapeHtml(f.risk.reason)}` : ''}</span>` : '', `<span class="tag">${escapeHtml(t.kinds[f.kind] ?? f.kind)}</span>`];
+      const named = (f.findings ?? []).map((n) => `<span class="tag${n.class === 'act_on' || n.proven ? ' risk' : ''}">${escapeHtml(t.tagFinding(n.id, several ? n.reviewer : null))}</span>`);
+      const tags = [...named, f.outside ? `<span class="tag risk">${escapeHtml(t.tagOutside)}</span>` : '', f.risk ? `<span class="tag risk">${escapeHtml(f.risk.risk)}${f.risk.reason ? `: ${escapeHtml(f.risk.reason)}` : ''}</span>` : '', `<span class="tag">${escapeHtml(t.kinds[f.kind] ?? f.kind)}</span>`];
       const body = f.binary
         ? `<p class="muted" style="padding:0 .7rem">${escapeHtml(t.binary)}</p>`
         : `<pre>${f.lines.map((line) => `<span class="${line.startsWith('@@') ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'ctx'}">${escapeHtml(line) || ' '}</span>`).join('')}</pre>`;
       const cut = f.cut > 0 ? `<p class="muted" style="padding:0 .7rem">${escapeHtml(t.cut(f.cut, range, f.path))}</p>` : '';
-      diff.push(`<details${f.risk || f.outside ? ' open' : ''}><summary>${code(f.path)}${tags.join('')} <span class="muted">+${f.added} −${f.deleted}</span></summary>${body}${cut}</details>`);
+      diff.push(`<details${f.risk || f.outside || named.length ? ' open' : ''}><summary>${code(f.path)}${tags.join('')} <span class="muted">+${f.added} −${f.deleted}</span></summary>${body}${cut}</details>`);
     }
   }
   section('diff', t.diff, diff);

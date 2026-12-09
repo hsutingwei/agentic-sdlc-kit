@@ -39,8 +39,14 @@ verdict and the counts were recorded ([ADR-0010](0010-report-verification.md)).
    and it says "nothing was found" when there is none.
 
 4. **The change, with the risky files first.** Files a risk rule names, highest
-   risk first and opened; then code, tests, settings, docs. A file is cut at 400
-   lines and a line at 300 characters, and the cut says how to see the rest.
+   risk first and opened; then files that a finding of a reviewer names, opened
+   and marked with the finding (added 2026-12-09: a reader goes from a finding
+   to its file, and the file said nothing of the finding); then code, tests,
+   settings, docs. A finding shows its line only when the file has that line at
+   the commit. Of a finding that names a file the commit does not change, or a
+   path the commit has not, the page says so beside it; the page moves no file
+   for it and guesses no other. A file is cut at 400 lines and a line at 300
+   characters, and the cut says how to see the rest.
 
 5. **One file, nothing loaded.** No script, no font, no picture, no link. Every
    text that came from an agent, a file or a commit is escaped. The headings are

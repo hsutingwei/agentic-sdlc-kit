@@ -6,7 +6,8 @@ writes it again.
 
 A page has, from top to bottom: what is asked, why a person has to look, **what
 was not checked**, what reviewer agents found and proved, the change with the
-files a risk rule names first, what machines checked, what the agent said, how
+files a risk rule names first and the files a finding names next, what machines
+checked, what the agent said, how
 the task went, and the commands, last.
 
 There are two pages here, each in English and in Traditional Chinese. The
@@ -54,9 +55,9 @@ show that a model finds this defect: for what reviewer agents found in
 arranged cases and in an experiment, see [docs/findings.md](../../docs/findings.md).
 
 The file with the defect, `src/todos.mjs`, is first on the page and open,
-because the rule names it. The order of the files follows the risk rules of
-the project only: a file that a finding names and no rule names is not moved
-up, and stays closed.
+because the rule names it. Both files carry the mark of the finding that names
+them, and the proven finding says its line. A file that a finding names and no
+rule names would come after the files of the rules, open as well.
 
 ## Where they come from
 

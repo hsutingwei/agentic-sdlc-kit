@@ -46,6 +46,7 @@ const verdict = {
       title: 'After clearing, a new item takes the id of an item that is still there and replaces it',
       detail: 'clearDone sets nextId to the number of items left plus one. With items 1 (done) and 2, clearing leaves item 2 and sets nextId to 2: the next add overwrites item 2.',
       file: 'src/todos.mjs',
+      line: 65,
       reproduction: { test: reproduction },
     },
     {

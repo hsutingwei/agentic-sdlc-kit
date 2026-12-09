@@ -6,6 +6,7 @@
 //   prove         concerns; F1 act_on fails (proven), F2 act_on passes (not reproduced)
 //   accept-proven accept, but with an act_on finding whose test fails
 //   refused       concerns; F1 act_on imports node:fs (refused)
+//   named         concerns; findings that name src/big.mjs (two lines, one it has not), a path that is not there, a folder
 //   fenced        accept, wrapped in a ```json fence with text around it
 //   garbage       no JSON at all
 //   missing-ac    leaves out the last criterion
@@ -38,6 +39,17 @@ const verdicts = {
       { id: 'F3', class: 'noted', title: 'A test does not clean up' },
     ],
     read_first: ['src/todos.mjs'],
+  },
+  named: {
+    decision: 'concerns',
+    summary: 'Findings that say where they are.',
+    criteria,
+    findings: [
+      { id: 'F1', class: 'consider', title: 'A line of the long file', file: 'src/big.mjs', line: 3 },
+      { id: 'F2', class: 'noted', title: 'A line the long file has not', file: 'src/big.mjs', line: 9999 },
+      { id: 'F3', class: 'noted', title: 'A file that is not there', file: 'src/nowhere.mjs', line: 1 },
+      { id: 'F4', class: 'noted', title: 'A folder', file: 'src' },
+    ],
   },
   'accept-proven': { decision: 'accept', summary: 'Looks fine.', criteria, findings: [{ id: 'F1', class: 'act_on', title: 'Missed while accepting', reproduction: { test: failing } }] },
   refused: {

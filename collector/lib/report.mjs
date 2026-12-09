@@ -62,8 +62,12 @@ export const COLUMNS = [
  *   gate_min        minutes the task's gates ran, all runs together
  *   sent_back       versions of the change that were refused (gate, scope, a failed review) and replaced
  *   flaky_gates     times a gate failed and then passed on the same commit
- *   asked_person    commits a person was asked to review before a merge
+ *   asked_person    versions of the change a person was asked to review before a merge
  *   review_wait_h   from "a review is needed" to "a person recorded one", waiting included
+ *
+ * A version is told by the id of the change, not by its commit: wt finish rebases, so a change that
+ * waits while other tasks are merged is another commit at every try (orchestration/lib/change-id.mjs).
+ * An event from before ids were recorded has none, and its commit stands for it.
  *   files_changed, lines_changed, lines_<kind>   the merged change, lock files and binary files not counted in lines
  *
  * A value is empty when nothing says it: a task from before these were recorded, or one not merged yet.
@@ -86,20 +90,29 @@ export function courseOf(t) {
 
   // Refusals are recorded since the same day as sizes: without either, nothing is known of them.
   if (t.refusals.length > 0 || t.size) {
+    const changeOf = new Map(); // commit -> the id of the change it carries
+    for (const r of t.refusals) if (r.change) changeOf.set(r.sha, r.change);
+    if (t.merged_sha && t.merged_change) changeOf.set(t.merged_sha, t.merged_change);
+    const version = (sha) => changeOf.get(sha) ?? sha;
+    const merged = t.merged_sha ? version(t.merged_sha) : null;
+
     const replaced = new Set();
-    const asked = new Map(); // commit -> when a review of it was first found missing
-    const passedLater = new Set(t.gate_runs.filter((run) => run.result === 'pass').map((run) => run.sha));
+    const asked = new Map(); // version -> when a review of it was first found missing
+    // A gate that failed and passed after the integration branch moved, with the change as it was,
+    // sent nothing back. It is not counted as flaky either: the gate ran on another base.
+    const passedLater = new Set(t.gate_runs.filter((run) => run.result === 'pass').map((run) => version(run.sha)));
     for (const r of t.refusals) {
-      const back = r.reason === 'scope' || (r.reason === 'reviews' && r.blocked) || (r.reason === 'gate' && !passedLater.has(r.sha));
-      if (back && r.sha !== t.merged_sha) replaced.add(r.sha);
-      if (r.reason === 'reviews' && !r.blocked && !asked.has(r.sha)) asked.set(r.sha, r.ts);
+      const v = version(r.sha);
+      const back = r.reason === 'scope' || (r.reason === 'reviews' && r.blocked) || (r.reason === 'gate' && !passedLater.has(v));
+      if (back && v !== merged) replaced.add(v);
+      if (r.reason === 'reviews' && !r.blocked && !asked.has(v)) asked.set(v, r.ts);
     }
     course.sent_back = replaced.size;
     course.asked_person = asked.size;
     let waited = 0;
     let answered = 0;
-    for (const [sha, since] of asked) {
-      const review = t.verifications.find((v) => v.check === 'review' && v.executor === 'human' && v.sha === sha && v.ts >= since);
+    for (const [askedVersion, since] of asked) {
+      const review = t.verifications.find((v) => v.check === 'review' && v.executor === 'human' && version(v.sha) === askedVersion && v.ts >= since);
       if (!review) continue;
       waited += Date.parse(review.ts) - Date.parse(since);
       answered++;

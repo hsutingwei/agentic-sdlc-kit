@@ -541,7 +541,8 @@ test('a project that says who it is needs no registering, and its own file names
 test('each time wt finish does not merge, the reason and the commit are recorded; a merge records the size', (t) => {
   const { sb, root } = setup(t, 'wt-refused', 'high');
   const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
-  const refused = () => eventsOf(sb, 'wt.refused').map((e) => e.data);
+  // The id of the change is held by a test of its own, below.
+  const refused = () => eventsOf(sb, 'wt.refused').map(({ data: { change_id: id, ...data } }) => (assert.match(id, /^[0-9a-f]{40}$/), data));
 
   // The gate fails.
   commitIn(sb, wt.path, 'test/unit/broken.test.mjs', "import { test } from 'node:test';\ntest('no', () => { throw new Error('no'); });\n");
@@ -585,4 +586,36 @@ test('each time wt finish does not merge, the reason and the commit are recorded
   const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
   assert.deepEqual([row.sent_back, row.asked_person, row.flaky_gates, row.files_changed, row.lines_changed, row.lines_test, row.lines_code], [2, 1, 0, 1, 2, 2, 0]);
   assert.ok(row.gate_min >= 0 && row.review_wait_h >= 0);
+});
+
+test('a change that waits while the integration branch moves keeps its id: it is not sent back, and asked about once', (t) => {
+  const { sb, root } = setup(t, 'wt-change-id', 'medium');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  commitIn(sb, wt.path, 'src/extra.mjs', 'export const x = 1;\n');
+  const ids = () => eventsOf(sb, 'wt.refused').map((e) => e.data.change_id);
+
+  // A review is asked for. Another task is merged meanwhile, into a file this one does not touch.
+  const a = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(a.reason, 'reviews');
+  commitIn(sb, root, 'docs/other.md', 'another task\n', 'docs: another task');
+  const b = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(b.reason, 'reviews');
+  assert.notEqual(b.head_sha, a.head_sha, 'the rebase gave the change another commit');
+  assert.equal(ids()[1], ids()[0], 'and it is the change it was');
+
+  // The agent changes its work: another change.
+  commitIn(sb, wt.path, 'src/extra.mjs', 'export const x = 2;\n', 'fix: two');
+  const c = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.notEqual(ids()[2], ids()[1]);
+
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: c.head_sha });
+  const merged = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(merged.merged, true, merged.reason);
+  assert.equal(eventsOf(sb, 'wt.finish')[0].data.change_id, ids()[2]);
+
+  // Three stops for a review on three commits, of two versions; neither was refused for what it is.
+  const record = loadTasks(sb.env).get('DEMO-001');
+  assert.deepEqual([record.refusals.length, new Set(record.refusals.map((r) => r.sha)).size, new Set(record.refusals.map((r) => r.change)).size, record.merged_change], [3, 3, 2, ids()[2]]);
+  const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
+  assert.deepEqual([row.asked_person, row.sent_back], [2, 0]);
 });

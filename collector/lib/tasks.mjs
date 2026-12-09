@@ -74,7 +74,9 @@ export function deriveTasks(events) {
       verifications: [],
       gate_runs: [],
       review_runs: [], // sterile reviewer runs: no hooks fire there, so their usage is in the event
-      refusals: [], // { ts, reason: 'gate' | 'scope' | 'reviews', sha, blocked? }: each time wt finish did not merge
+      // { ts, reason: 'gate' | 'scope' | 'reviews', sha, change, blocked? }: each time wt finish did not merge.
+      // `change` is the id of the change the commit carries (null in an event from before ids were recorded).
+      refusals: [],
       size: null, // of the merged change: files, lines_added, lines_deleted, files_<kind>, lines_<kind>
       blocks: [], // { from, to?, reason, waiting_on? }
       escalations: [], // { ts, kind, reason }
@@ -132,12 +134,13 @@ export function deriveTasks(events) {
       case 'wt.finish': {
         t.merged_at = e.ts;
         t.merged_sha = d.head_sha;
+        t.merged_change = d.change_id ?? null;
         // A merge recorded before sizes were counted has none.
         if (Number.isInteger(d.files)) t.size = Object.fromEntries(Object.entries(d).filter(([key]) => key === 'files' || key.startsWith('files_') || key.startsWith('lines_')));
         break;
       }
       case 'wt.refused':
-        t.refusals.push({ ts: e.ts, reason: d.reason, sha: d.head_sha, blocked: d.blocked === true });
+        t.refusals.push({ ts: e.ts, reason: d.reason, sha: d.head_sha, change: d.change_id ?? null, blocked: d.blocked === true });
         break;
       case 'gate.run':
         t.gate_runs.push({ ts: e.ts, gate: d.gate, result: d.result, sha: d.head_sha, ms: Number.isFinite(d.duration_ms) ? d.duration_ms : null });

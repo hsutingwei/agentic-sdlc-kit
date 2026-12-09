@@ -123,17 +123,19 @@ export function writeSampleData(env) {
     let checkAt = task.ai[0][0] + task.ai[0][1] + 2;
     const orchestrator = (minutes, event, data) => appendEvent(env, makeEvent({ source: 'orchestrator', event, project_id: task.project, task_id: task.id, data }, at(task.day, minutes)));
     let sha = null;
+    // In the sample every commit is a version of its own: no task waits while another is merged.
+    const changeOf = (commit) => createHash('sha1').update(`change ${commit}`).digest('hex');
     for (const [n, result] of task.checks.entries()) {
       sha = createHash('sha1').update(`${task.id}${checkAt}`).digest('hex');
       appendEvent(env, makeEvent({ source: 'gate', event: 'gate.run', project_id: task.project, task_id: task.id, data: { gate: 'G1', result, head_sha: sha, tree_clean: true, runner: 'local', duration_ms: Math.round(task.estimate * 9000) + 40000 + n * 7000 } }, at(task.day, checkAt)));
       cli(checkAt, 'task.verify', { check: 'unit', result, executor: 'script', gate: 'G1' });
-      if (result !== 'pass') orchestrator(checkAt, 'wt.refused', { reason: 'gate', head_sha: sha, gate: 'G1' });
+      if (result !== 'pass') orchestrator(checkAt, 'wt.refused', { reason: 'gate', head_sha: sha, change_id: changeOf(sha), gate: 'G1' });
       checkAt += 15;
     }
     const passed = task.checks.at(-1) === 'pass';
     const reviewed = passed && task.risk !== 'low';
     if (reviewed) {
-      orchestrator(checkAt - 15, 'wt.refused', { reason: 'reviews', head_sha: sha, gate: 'G1', blocked: false });
+      orchestrator(checkAt - 15, 'wt.refused', { reason: 'reviews', head_sha: sha, change_id: changeOf(sha), gate: 'G1', blocked: false });
       const review = task.human.find(([activity]) => activity === 'review')[1];
       cli(checkAt - 15 + review + task.estimate * 4, 'task.verify', { check: 'review', result: task.outcome === 'rejected' ? 'fail' : 'pass', executor: 'human', sha });
     }
@@ -148,6 +150,7 @@ export function writeSampleData(env) {
         gate: 'G1',
         risk: task.risk,
         head_sha: sha,
+        change_id: changeOf(sha),
         files: files.code + files.test + files.docs,
         lines_added: Math.round(lines * 0.8),
         lines_deleted: lines - Math.round(lines * 0.8),

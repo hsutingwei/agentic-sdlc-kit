@@ -5,6 +5,19 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Fixed: a rebased change counted as a new version
+
+- `wt finish` rebases, so a change that waits while other tasks are merged gets
+  a new commit at every try. The report told versions by commit: a change whose
+  files outside the scope a person had accepted counted as sent back once, and a
+  change that waited for its review counted as asked about twice, with nothing
+  changed. Versions are now told by the id of the change, which `wt.refused`
+  and `wt.finish` record as `change_id`
+  ([docs/metrics.md](docs/metrics.md#what-a-version-of-a-change-is)). Events
+  without an id are counted as before.
+- A gate that failed and passed after the integration branch had moved, with
+  the change as it was, counts neither as sent back nor as flaky.
+
 ### The reviewer's page
 
 - Fixed: the page told a person that their passing review overrules a failed

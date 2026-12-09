@@ -85,7 +85,7 @@ test('a task from before these were recorded has nothing said about it, except w
 });
 
 test('merged at the first try: nothing sent back, nobody asked, and its size', () => {
-  const course = courseOf(task({ gate_runs: [run(0, 'pass', 'a', 95_000)], size: SIZE, merged_sha: 'a' }));
+  const course = courseOf(task({ gate_runs: [run(0, 'pass', 'a', 95_000)], size: SIZE, merged_sha: 'a', merged_change: 'X' }));
   assert.deepEqual(course, { gate_min: 1.58, sent_back: 0, flaky_gates: 0, asked_person: 0, review_wait_h: null, files_changed: 3, lines_changed: 50, lines_code: 30, lines_test: 20, lines_docs: 0, lines_config: 0 });
 });
 
@@ -127,4 +127,53 @@ test('a gate that failed and passed on one commit sent nothing back; a failed re
 
   const waiting = courseOf(task({ gate_runs: [run(0, 'pass', 'a')], refusals: [{ ts: at(0), reason: 'reviews', sha: 'a', blocked: false }] }));
   assert.deepEqual([waiting.sent_back, waiting.asked_person, waiting.review_wait_h], [0, 1, null]);
+});
+
+test('a change that got a new commit by a rebase is one version: not sent back, and asked about once', () => {
+  // The integration branch moved between two tries. a and b are two commits of the change X.
+  const accepted = courseOf(
+    task({
+      gate_runs: [run(0, 'pass', 'a'), run(30, 'pass', 'b'), run(40, 'pass', 'b')],
+      refusals: [{ ts: at(0), reason: 'scope', sha: 'a', change: 'X', blocked: false }, { ts: at(30), reason: 'scope', sha: 'b', change: 'X', blocked: false }],
+      verifications: [{ ts: at(5), check: 'review', result: 'pass', executor: 'human', sha: 'a' }, { ts: at(35), check: 'review', result: 'pass', executor: 'human', sha: 'b' }],
+      size: SIZE,
+      merged_sha: 'b',
+      merged_change: 'X',
+    }),
+  );
+  assert.deepEqual([accepted.sent_back, accepted.asked_person], [0, 0], 'the files outside the scope were accepted: nothing was replaced');
+
+  // A review is asked for on a, a person reviews a, and the rebased b is asked about again: one version, one wait.
+  const asked = courseOf(
+    task({
+      gate_runs: [run(0, 'pass', 'a'), run(30, 'pass', 'b')],
+      refusals: [{ ts: at(0), reason: 'reviews', sha: 'a', change: 'X', blocked: false }, { ts: at(30), reason: 'reviews', sha: 'b', change: 'X', blocked: false }],
+      verifications: [{ ts: at(12), check: 'review', result: 'pass', executor: 'human', sha: 'a' }],
+    }),
+  );
+  assert.deepEqual([asked.sent_back, asked.asked_person, asked.review_wait_h], [0, 1, 0.2]);
+
+  // The gate failed on a and passed on b, the change as it was: nothing was sent back, and it is not called flaky.
+  const moved = courseOf(
+    task({
+      gate_runs: [run(0, 'fail', 'a'), run(30, 'pass', 'b')],
+      refusals: [{ ts: at(0), reason: 'gate', sha: 'a', change: 'X', blocked: false }],
+      size: SIZE,
+      merged_sha: 'b',
+      merged_change: 'X',
+    }),
+  );
+  assert.deepEqual([moved.sent_back, moved.flaky_gates], [0, 0]);
+
+  // Another change is another version, as before.
+  const replaced = courseOf(
+    task({
+      gate_runs: [run(0, 'fail', 'a'), run(30, 'pass', 'b')],
+      refusals: [{ ts: at(0), reason: 'gate', sha: 'a', change: 'X', blocked: false }],
+      size: SIZE,
+      merged_sha: 'b',
+      merged_change: 'Y',
+    }),
+  );
+  assert.equal(replaced.sent_back, 1);
 });

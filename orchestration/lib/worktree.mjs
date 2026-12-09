@@ -36,6 +36,7 @@ import { humanAccepted, mergeRule, reviewStatus } from '../../governance/gate/po
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../../governance/gate/risk.mjs';
 import { scopeCheck } from '../../governance/gate/scope.mjs';
 import { loadProfiles } from '../../governance/profiles/profiles.mjs';
+import { changeId } from './change-id.mjs';
 import { changeSize } from './size.mjs';
 
 const BRANCH_PREFIX = {
@@ -303,6 +304,8 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   // Effective risk of the rebased branch, by the integration branch's rules.
   const base = git(['rev-parse', `refs/heads/${integration}`], { cwd: root, env });
   const changed = changedPaths(wtPath, env, { base, head: verified });
+  // The rebase gave the change a new commit if the integration branch had moved. Its id says it is the same change.
+  const change = changeId(wtPath, env, { base, head: verified }) ?? undefined;
   const minimum = pathMinimum(loadRiskPaths(root), changed).risk;
   const effective = higherRisk(task.risk, minimum);
   // Review counts set to "profile" follow the task's plan profile (ADR-0008).
@@ -321,7 +324,7 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   // Why a commit was not merged is on record each time: how often a change was sent back,
   // and how often and how long a person was waited for, are counted from these.
   const refused = (reason, more = {}) => {
-    appendEvent(env, makeEvent({ source: 'orchestrator', event: 'wt.refused', project_id: project.id, task_id: taskId, worktree: taskId, data: { reason, head_sha: verified, gate, ...more } }, now));
+    appendEvent(env, makeEvent({ source: 'orchestrator', event: 'wt.refused', project_id: project.id, task_id: taskId, worktree: taskId, data: { reason, head_sha: verified, change_id: change, gate, ...more } }, now));
     return { merged: false, reason, ...outcome };
   };
   if (run.summary.result !== 'pass') return refused('gate');
@@ -366,7 +369,7 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
         project_id: project.id,
         task_id: taskId,
         worktree: taskId,
-        data: { branch, gate, risk: run.summary.risk.effective, head_sha: verified, merge_sha: mergeSha, integration, scope_checked: scope !== null, outside_scope: outside, ...size },
+        data: { branch, gate, risk: run.summary.risk.effective, head_sha: verified, change_id: change, merge_sha: mergeSha, integration, scope_checked: scope !== null, outside_scope: outside, ...size },
       },
       now,
     ),

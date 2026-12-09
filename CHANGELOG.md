@@ -39,6 +39,10 @@ until 1.0 the command line and file formats may still change.
   agent's review first and the person's after it), and the command of the
   agent's review stands before the person's commands. A test goes the second
   way to the merge.
+- "How the task went" says versions a person was asked about, as the report
+  has counted them since versions are told by the id of the change; it said
+  commits. It has a row for the stops for a rebase conflict, empty for a task
+  from before they were recorded.
 - A file that a finding of a reviewer names is opened and marked with the
   finding, and comes after the files a risk rule names; before, only a risk
   rule moved a file up, and the file said nothing of the finding. A finding

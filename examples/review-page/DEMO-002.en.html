@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>Review of DEMO-002: Clear the done items in one call</h1>
-<p class="meta">commit e2f7645eb712 · to be merged into dev · written 2026-12-09T15:09:19.013Z</p>
+<p class="meta">commit 757804936679 · to be merged into dev · written 2026-12-09T15:11:52.348Z</p>
 <section id="asked"><h2>What you are asked</h2>
-<div class="box"><p><strong>Whether commit e2f7645eb712 of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.<br>Two ways from here:<ul><li>The change is changed. That is another commit: wt finish gates it, and its reviews are asked for anew.</li><li>This commit stays. A reviewer agent reviews it again first (asdk review run --task DEMO-002). When it accepts, you record your review: your passing review has to come after the last review that failed.</li></ul></li></ul></div>
+<div class="box"><p><strong>Whether commit 757804936679 of DEMO-002 may be merged into dev.</strong></p><ul><li>A review of this commit failed. A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.<br>Two ways from here:<ul><li>The change is changed. That is another commit: wt finish gates it, and its reviews are asked for anew.</li><li>This commit stays. A reviewer agent reviews it again first (asdk review run --task DEMO-002). When it accepts, you record your review: your passing review has to come after the last review that failed.</li></ul></li></ul></div>
 </section>
 <section id="why"><h2>Why a person</h2>
 <p>The task was declared low risk. Paths it changes raise it to high.</p>
@@ -71,13 +71,13 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <table><thead><tr><th></th><th>Criterion</th><th>The agent says</th><th>Its evidence</th></tr></thead><tbody><tr><td>AC1</td><td>DELETE /todos?done=true removes every item that is done and answers 200 with {&quot;removed&quot;: n}.</td><td><code>met</code></td><td>DELETE /todos?done=true answers 200 with the number removed</td></tr><tr><td>AC2</td><td>Items that are not done are left as they are.</td><td><code>met</code></td><td>clearDone skips the items that are not done</td></tr><tr><td>AC3</td><td>DELETE /todos without done=true answers 400 and removes nothing.</td><td><code>met</code></td><td>without done=true the call answers 400</td></tr></tbody></table>
 </section>
 <section id="course"><h2>How the task went</h2>
-<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Gate runs</td><td>2</td></tr><tr><td>Versions sent back</td><td>1</td></tr><tr><td>A gate failed, then passed on the same commit</td><td>0</td></tr><tr><td>Commits a person was asked about</td><td>1</td></tr><tr><td>This change, by kind of file</td><td>code 15 · tests 0 · docs 0 · settings 0</td></tr></tbody></table>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Gate runs</td><td>2</td></tr><tr><td>Versions sent back</td><td>1</td></tr><tr><td>A gate failed, then passed on the same commit</td><td>0</td></tr><tr><td>Stops for a conflict with the integration branch</td><td>0</td></tr><tr><td>Versions a person was asked about</td><td>1</td></tr><tr><td>This change, by kind of file</td><td>code 15 · tests 0 · docs 0 · settings 0</td></tr></tbody></table>
 </section>
 <section id="commands"><h2>When you have decided</h2>
 <p>Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.</p>
 <p>First, the review by an agent that the merge needs. A review that fails after yours blocks the merge until you record yours again:</p><code class="cmd">asdk review run --task DEMO-002</code>
-<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha e2f7645eb7127b25c857967f4d2b5f21fb57f5a0</code>
-<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha e2f7645eb7127b25c857967f4d2b5f21fb57f5a0</code>
+<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-002 --check review --result pass --executor human --sha 7578049366797b0483f6b9e508d65a04a0c71c06</code>
+<p>It may not:</p><code class="cmd">asdk task verify DEMO-002 --check review --result fail --executor human --sha 7578049366797b0483f6b9e508d65a04a0c71c06</code>
 <p>Then:</p><code class="cmd">asdk wt finish DEMO-002</code>
 </section>
 </main>

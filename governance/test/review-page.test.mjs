@@ -106,7 +106,7 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   assert.deepEqual([big.lines.length, big.cut, big.added], [MAX_FILE_LINES, 451 - MAX_FILE_LINES, 450]);
   assert.ok(model.files[0].lines.some((line) => line.endsWith(' …') && line.length === MAX_LINE_CHARS + 2));
   assert.deepEqual([model.gate.name, model.gate.result, model.scope.outside.length, model.check, model.report, model.reviewers], ['G2', 'pass', 0, null, null, []]);
-  assert.deepEqual([model.course.gate_runs, model.course.sent_back, model.course.asked_person], [1, 0, 1]);
+  assert.deepEqual([model.course.gate_runs, model.course.sent_back, model.course.conflicts, model.course.asked_person], [1, 0, 0, 1]);
 
   // The HTML: the sections in their order, nothing an agent or a file wrote taken as markup, nothing from elsewhere.
   const html = readFileSync(file, 'utf8');
@@ -126,6 +126,9 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   assert.ok(sectionOf(html, 'agent').includes('No report of the agent was checked'));
   assert.ok(sectionOf(html, 'commands').includes(`asdk task verify DEMO-001 --check review --result pass --executor human --sha ${sha}`));
   assert.ok(html.indexOf('--result pass') > html.indexOf('<section id="course">'), 'the commands come after everything else');
+  // How the task went counts versions of the change, as the report does, and says the stops for a conflict.
+  const rows = sectionOf(html, 'course').split('<tr>').slice(2).map((row) => row.split('</td>').slice(0, 2).map((cell) => cell.slice(cell.lastIndexOf('>') + 1)));
+  assert.deepEqual(rows.slice(0, 5), [['Gate runs', '1'], ['Versions sent back', '0'], ['A gate failed, then passed on the same commit', '0'], ['Stops for a conflict with the integration branch', '0'], ['Versions a person was asked about', '1']]);
 
   // A reviewer agent with one finding it proved, one it did not, one it only noted; its verdict fails the review.
   runReview(env, { taskId: 'DEMO-001', claude });
@@ -329,6 +332,7 @@ test('a page for every gap, and for a commit of which the kit knows next to noth
     'Scope: not checked, the task has no brief.',
   ]) assert.ok(html.includes(sentence), sentence);
   assert.ok(sectionOf(html, 'course').includes('<td>–</td>'), 'what is not known is not shown as zero');
+  assert.ok(sectionOf(html, 'course').includes('<td>Stops for a conflict with the integration branch</td><td>–</td>'), 'a task from before conflicts were recorded');
   assert.ok(sectionOf(renderPage({ ...bare, gaps: [] }), 'gaps').includes('Nothing was found.'));
 });
 

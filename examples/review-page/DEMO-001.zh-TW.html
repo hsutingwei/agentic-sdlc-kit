@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>DEMO-001 的審查: Add due dates to todo items</h1>
-<p class="meta">commit 516c51fef633 · 要合併到 dev · 產生於 2026-12-09T15:02:31.222Z</p>
+<p class="meta">commit 11e5fae0785b · 要合併到 dev · 產生於 2026-12-09T15:11:46.562Z</p>
 <section id="asked"><h2>要你決定什麼</h2>
-<div class="box"><p><strong>DEMO-001 的 commit 516c51fef633 可不可以合併到 dev。</strong></p><ul><li>合併前還缺：1 次審查（agent 或人都可以）。</li></ul></div>
+<div class="box"><p><strong>DEMO-001 的 commit 11e5fae0785b 可不可以合併到 dev。</strong></p><ul><li>合併前還缺：1 次審查（agent 或人都可以）。</li></ul></div>
 </section>
 <section id="why"><h2>為什麼要你看</h2>
 <p>任務宣告的風險是 low，改到的路徑把它拉高到 medium。</p>
@@ -75,12 +75,12 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <table><thead><tr><th></th><th>驗收條件</th><th>agent 的說法</th><th>它給的證據</th></tr></thead><tbody><tr><td>AC1</td><td>POST /todos and PATCH /todos/:id accept an optional due_date in YYYY-MM-DD format; any other value returns 400.</td><td><code>met</code></td><td>scenario DEMO-001-AC2 sends a due date and a wrong one</td></tr><tr><td>AC2</td><td>GET /todos?overdue=true returns only items that are not done and whose due_date is before today (UTC).</td><td><code>met</code></td><td>scenario DEMO-001-AC2 lists the overdue items</td></tr><tr><td>AC3</td><td>Items created without a due date have &quot;due_date&quot;: null; all existing tests still pass.</td><td><code>met</code></td><td>unit tests of the items without a due date</td></tr></tbody></table>
 </section>
 <section id="course"><h2>這個任務的經過</h2>
-<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>關卡執行次數</td><td>3</td></tr><tr><td>被退回的版本數</td><td>2</td></tr><tr><td>同一個 commit 關卡先失敗後通過</td><td>0</td></tr><tr><td>要人審查的 commit 數</td><td>1</td></tr><tr><td>這次改動，依檔案種類</td><td>程式 24 · 測試 74 · 文件 0 · 設定 0</td></tr></tbody></table>
+<table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>關卡執行次數</td><td>3</td></tr><tr><td>被退回的版本數</td><td>2</td></tr><tr><td>同一個 commit 關卡先失敗後通過</td><td>0</td></tr><tr><td>和整合分支衝突而停下的次數</td><td>0</td></tr><tr><td>要人審查的版本數</td><td>1</td></tr><tr><td>這次改動，依檔案種類</td><td>程式 24 · 測試 74 · 文件 0 · 設定 0</td></tr></tbody></table>
 </section>
 <section id="commands"><h2>決定之後</h2>
 <p>你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。</p>
-<p>可以合併：</p><code class="cmd">asdk task verify DEMO-001 --check review --result pass --executor human --sha 516c51fef633bb08ebf1a2824131e361de406289</code>
-<p>不可以：</p><code class="cmd">asdk task verify DEMO-001 --check review --result fail --executor human --sha 516c51fef633bb08ebf1a2824131e361de406289</code>
+<p>可以合併：</p><code class="cmd">asdk task verify DEMO-001 --check review --result pass --executor human --sha 11e5fae0785b946fb67665f30293c5de3d206c28</code>
+<p>不可以：</p><code class="cmd">asdk task verify DEMO-001 --check review --result fail --executor human --sha 11e5fae0785b946fb67665f30293c5de3d206c28</code>
 <p>接著：</p><code class="cmd">asdk wt finish DEMO-001</code>
 </section>
 </main>

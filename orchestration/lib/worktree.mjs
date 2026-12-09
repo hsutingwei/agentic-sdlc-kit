@@ -297,6 +297,8 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   const rebase = tryGit(['rebase', '-q', integration], { cwd: wtPath, env });
   if (!rebase.ok) {
     tryGit(['rebase', '--abort'], { cwd: wtPath, env });
+    // On record, so that a stop for a conflict is not taken for a version that was sent back: nothing was judged.
+    appendEvent(env, makeEvent({ source: 'orchestrator', event: 'wt.refused', project_id: project.id, task_id: taskId, worktree: taskId, data: { reason: 'conflict', head_sha: headSha(wtPath, env) } }, now));
     throw ruleError(`rebasing ${branch} onto ${integration} hit conflicts; the rebase was aborted. Resolve them in ${wtPath} and run wt finish again`);
   }
   const verified = headSha(wtPath, env);

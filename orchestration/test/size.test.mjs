@@ -79,14 +79,14 @@ const SIZE = { files: 3, lines_added: 40, lines_deleted: 10, files_code: 2, line
 
 test('a task from before these were recorded has nothing said about it, except what its gate runs say', () => {
   const old = courseOf(task({ gate_runs: [{ ts: at(0), gate: 'G1', result: 'fail', sha: 'a' }, { ts: at(5), gate: 'G1', result: 'pass', sha: 'a' }] }));
-  assert.deepEqual(old, { gate_min: null, sent_back: null, flaky_gates: 1, asked_person: null, review_wait_h: null, files_changed: null, lines_changed: null, lines_code: null, lines_test: null, lines_docs: null, lines_config: null });
+  assert.deepEqual(old, { gate_min: null, sent_back: null, flaky_gates: 1, conflicts: null, asked_person: null, review_wait_h: null, files_changed: null, lines_changed: null, lines_code: null, lines_test: null, lines_docs: null, lines_config: null });
   assert.equal(courseOf(task()).flaky_gates, 0);
   assert.equal(courseOf(task({ gate_runs: [run(0, 'pass', 'a', 30_000), { ...run(1, 'pass', 'a'), ms: null }] })).gate_min, null, 'a sum with a run of unknown length would be too small');
 });
 
 test('merged at the first try: nothing sent back, nobody asked, and its size', () => {
   const course = courseOf(task({ gate_runs: [run(0, 'pass', 'a', 95_000)], size: SIZE, merged_sha: 'a', merged_change: 'X' }));
-  assert.deepEqual(course, { gate_min: 1.58, sent_back: 0, flaky_gates: 0, asked_person: 0, review_wait_h: null, files_changed: 3, lines_changed: 50, lines_code: 30, lines_test: 20, lines_docs: 0, lines_config: 0 });
+  assert.deepEqual(course, { gate_min: 1.58, sent_back: 0, flaky_gates: 0, conflicts: 0, asked_person: 0, review_wait_h: null, files_changed: 3, lines_changed: 50, lines_code: 30, lines_test: 20, lines_docs: 0, lines_config: 0 });
 });
 
 test('versions that were refused and replaced are sent back; a commit that only waited for its review is not', () => {
@@ -141,7 +141,7 @@ test('a change that got a new commit by a rebase is one version: not sent back, 
       merged_change: 'X',
     }),
   );
-  assert.deepEqual([accepted.sent_back, accepted.asked_person], [0, 0], 'the files outside the scope were accepted: nothing was replaced');
+  assert.deepEqual([accepted.sent_back, accepted.asked_person, accepted.conflicts], [0, 0, 0], 'the files outside the scope were accepted: nothing was replaced');
 
   // A review is asked for on a, a person reviews a, and the rebased b is asked about again: one version, one wait.
   const asked = courseOf(
@@ -176,4 +176,28 @@ test('a change that got a new commit by a rebase is one version: not sent back, 
     }),
   );
   assert.equal(replaced.sent_back, 1);
+});
+
+test('a stop for a conflict is counted as one, and sends nothing back; before conflicts were recorded nothing is said', () => {
+  const course = courseOf(
+    task({
+      gate_runs: [run(10, 'pass', 'b')],
+      refusals: [{ ts: at(0), reason: 'conflict', sha: 'a', change: null, blocked: false }, { ts: at(5), reason: 'conflict', sha: 'a', change: null, blocked: false }],
+      size: SIZE,
+      merged_sha: 'b',
+      merged_change: 'X',
+    }),
+  );
+  assert.deepEqual([course.conflicts, course.sent_back, course.asked_person], [2, 0, 0]);
+
+  // Events without an id: their commits stand for them, as they always did, and the count of conflicts is empty.
+  const old = courseOf(
+    task({
+      gate_runs: [run(0, 'pass', 'a'), run(30, 'pass', 'b')],
+      refusals: [{ ts: at(0), reason: 'reviews', sha: 'a', blocked: false }, { ts: at(30), reason: 'reviews', sha: 'b', blocked: false }],
+      size: SIZE,
+      merged_sha: 'b',
+    }),
+  );
+  assert.deepEqual([old.asked_person, old.conflicts], [2, null]);
 });

@@ -74,7 +74,7 @@ export function deriveTasks(events) {
       verifications: [],
       gate_runs: [],
       review_runs: [], // sterile reviewer runs: no hooks fire there, so their usage is in the event
-      // { ts, reason: 'gate' | 'scope' | 'reviews', sha, change, blocked? }: each time wt finish did not merge.
+      // { ts, reason: 'gate' | 'scope' | 'reviews' | 'conflict', sha, change, blocked? }: each time wt finish did not merge.
       // `change` is the id of the change the commit carries (null in an event from before ids were recorded).
       refusals: [],
       size: null, // of the merged change: files, lines_added, lines_deleted, files_<kind>, lines_<kind>

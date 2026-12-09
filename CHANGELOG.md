@@ -15,6 +15,9 @@ until 1.0 the command line and file formats may still change.
   and `wt.finish` record as `change_id`
   ([docs/metrics.md](docs/metrics.md#what-a-version-of-a-change-is)). Events
   without an id are counted as before.
+- New column `conflicts`: times `wt finish` stopped for a rebase conflict.
+  The stop is recorded as a `wt.refused` event with the reason `conflict`;
+  before, it left no record. It is not a version sent back.
 - A gate that failed and passed after the integration branch had moved, with
   the change as it was, counts neither as sent back nor as flaky.
 

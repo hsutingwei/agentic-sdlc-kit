@@ -26,8 +26,9 @@ An example built from fictional data is in
 | `escaped_defects` | Later tasks that name this one with `--fixes`. |
 | `gate_runs`, `sessions`, `subagents` | Counts. |
 | `gate_min` | Minutes the task's gates ran, all runs together. Empty when a run from before durations were recorded is among them. |
-| `sent_back` | Versions of the change that `wt finish` refused and that were replaced: the gate failed, a file was outside the scope, or a review failed. A version whose gate failed and then passed with nothing changed is not one. What a version is: see below. |
+| `sent_back` | Versions of the change that `wt finish` refused and that were replaced: the gate failed, a file was outside the scope, or a review failed. A version whose gate failed and then passed with nothing changed is not one, and neither is a stop for a conflict. What a version is: see below. |
 | `flaky_gates` | Times a gate failed and then passed on the same commit. A gate that failed, and passed after the integration branch had moved with the change as it was, is not counted here and not as sent back: the kit cannot tell an unstable test from a fault another task repaired. |
+| `conflicts` | Times `wt finish` stopped because the rebase onto the integration branch hit conflicts. Nothing was judged then, so it is not a version sent back. Empty for a task from before conflicts were recorded. |
 | `asked_person` | Versions of the change for which `wt finish` found a review missing. A version counts once however often `wt finish` was run on it. |
 | `review_wait_h` | From the first time a review of a version was found missing to the review a person recorded on it. Waiting and reading are in it together: the kit cannot tell them apart. |
 | `files_changed`, `lines_changed` | The merged change against the integration branch: files, and lines added plus lines deleted. Lock files and files git calls binary count as files and not as lines. A renamed file counts once. |

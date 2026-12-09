@@ -101,6 +101,10 @@ test('a rebase conflict is aborted and reported', (t) => {
   commitIn(sb, root, 'README.md', 'dev version\n');
   assert.throws(() => finishWorktree(sb.env, { taskId: 'DEMO-001' }), /hit conflicts; the rebase was aborted/);
   assert.equal(git(sb, wt.path, 'status', '--porcelain').trim(), '');
+  // The stop is on record with its reason, on the commit the branch is still at: it is not a version sent back.
+  assert.deepEqual(eventsOf(sb, 'wt.refused').map((e) => e.data), [{ reason: 'conflict', head_sha: git(sb, wt.path, 'rev-parse', 'HEAD').trim() }]);
+  const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
+  assert.deepEqual([row.conflicts, row.sent_back, row.asked_person], [1, 0, 0]);
   assert.equal(readFileSync(path.join(wt.path, 'README.md'), 'utf8'), 'branch version\n');
 });
 
@@ -617,5 +621,5 @@ test('a change that waits while the integration branch moves keeps its id: it is
   const record = loadTasks(sb.env).get('DEMO-001');
   assert.deepEqual([record.refusals.length, new Set(record.refusals.map((r) => r.sha)).size, new Set(record.refusals.map((r) => r.change)).size, record.merged_change], [3, 3, 2, ids()[2]]);
   const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
-  assert.deepEqual([row.asked_person, row.sent_back], [2, 0]);
+  assert.deepEqual([row.asked_person, row.sent_back, row.conflicts], [2, 0, 0]);
 });

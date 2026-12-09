@@ -19,7 +19,7 @@ import { readUsage } from './usage.mjs';
 
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_write_tokens', 'cache_read_tokens'];
 const SIZE_KINDS = ['code', 'test', 'docs', 'config'];
-const COURSE = ['gate_min', 'sent_back', 'flaky_gates', 'asked_person', 'review_wait_h', 'files_changed', 'lines_changed', ...SIZE_KINDS.map((kind) => `lines_${kind}`)];
+const COURSE = ['gate_min', 'sent_back', 'flaky_gates', 'conflicts', 'asked_person', 'review_wait_h', 'files_changed', 'lines_changed', ...SIZE_KINDS.map((kind) => `lines_${kind}`)];
 
 export const COLUMNS = [
   'task_id',
@@ -62,6 +62,7 @@ export const COLUMNS = [
  *   gate_min        minutes the task's gates ran, all runs together
  *   sent_back       versions of the change that were refused (gate, scope, a failed review) and replaced
  *   flaky_gates     times a gate failed and then passed on the same commit
+ *   conflicts       times wt finish stopped because the rebase onto the integration branch hit conflicts
  *   asked_person    versions of the change a person was asked to review before a merge
  *   review_wait_h   from "a review is needed" to "a person recorded one", waiting included
  *
@@ -109,6 +110,9 @@ export function courseOf(t) {
     }
     course.sent_back = replaced.size;
     course.asked_person = asked.size;
+    // Conflicts are on record since ids are: an older task has stops for a conflict that nothing recorded.
+    const conflicts = t.refusals.filter((r) => r.reason === 'conflict').length;
+    if (conflicts > 0 || t.merged_change || t.refusals.some((r) => r.change)) course.conflicts = conflicts;
     let waited = 0;
     let answered = 0;
     for (const [askedVersion, since] of asked) {

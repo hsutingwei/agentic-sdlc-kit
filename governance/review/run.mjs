@@ -8,7 +8,7 @@
 // review is recorded on the commit with --executor agent: only "accept" passes.
 // Notes and packets stay in the data folder (`reviews/`); the event carries numbers only.
 
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ruleError, usageError } from '../../core/errors.mjs';
 import { git, headSha, isClean } from '../../core/git.mjs';
@@ -176,7 +176,10 @@ export function runReview(env, { taskId, count, claude, prove, now = () => new D
   const checks = checksAt(env, { task, sha });
   const runs = [];
   for (let i = 1; i <= plan.reviewers; i++) {
-    const rel = path.join('reviews', project.id, task.task_id, `${sha.slice(0, 12)}-${stamp(now())}-${i}`);
+    // The time in the name is to the second: a run of the same commit within that second gets a name of its own.
+    const named = path.join('reviews', project.id, task.task_id, `${sha.slice(0, 12)}-${stamp(now())}-${i}`);
+    let rel = named;
+    for (let n = 2; existsSync(dataPath(env, rel)); n++) rel = `${named}-${n}`;
     const dir = dataPath(env, rel);
     const once = reviewOnce(env, { dir, repo, sha, base, taskId: task.task_id, checks, language: config.language, claude: exe, model: role.model, effort: role.effort, prove: proved, proofTimeoutS: config.proof_timeout_s, timeoutMs: config.reviewer_timeout_minutes * 60000 });
     const { answer } = once;

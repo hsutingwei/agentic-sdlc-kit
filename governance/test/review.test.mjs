@@ -158,6 +158,12 @@ test('several independent reviewers; without proving, act_on findings stay as th
   assert.deepEqual(saved.final.findings.map((f) => f.class), ['act_on', 'act_on', 'noted']);
   assert.equal(reviews(env).length, 2);
   assert.throws(() => runReview(env, { taskId: 'DEMO-001', claude, count: 0 }), /--count must be/);
+
+  // Two runs of one commit within one second: each keeps its own folder, and neither stops the other.
+  const now = () => new Date('2030-05-06T07:08:09Z');
+  const one = runReview(env, { taskId: 'DEMO-001', claude, now });
+  const two = runReview(env, { taskId: 'DEMO-001', claude, now });
+  assert.ok(two.runs[0].dir === `${one.runs[0].dir}-2` && existsSync(path.join(two.runs[0].dir, 'verdict.json')));
 });
 
 test('high risk asks for the profile\'s verifiers; the language comes from .asdk/review.json on the main checkout', (t) => {

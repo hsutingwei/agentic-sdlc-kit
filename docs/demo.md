@@ -128,6 +128,10 @@ asdk wt finish DEMO-001
 ```
 
 The second `wt finish` gates the same commit again and merges it with `--no-ff`.
+The two last commands are one in the flow of a task: `asdk flow approve DEMO-001
+--change <the id the page prints>` records your review of the change and goes
+on to the merge, also when another task was merged while you read
+([ADR-0013](adr/0013-task-flow.md)).
 When `wt finish` stops for your review it also writes a page for that commit and
 prints where it is: why the commit is yours to review, what was not checked, and
 the change with the risky files first. Open it in a browser.

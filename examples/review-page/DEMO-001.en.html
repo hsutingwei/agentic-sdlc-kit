@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>Review of DEMO-001: Add due dates to todo items</h1>
-<p class="meta">commit 11e5fae0785b · to be merged into dev · written 2026-12-09T15:11:46.562Z</p>
+<p class="meta">commit e630d0999f6b · to be merged into dev · written 2026-12-10T13:49:28.882Z</p>
 <section id="asked"><h2>What you are asked</h2>
-<div class="box"><p><strong>Whether commit 11e5fae0785b of DEMO-001 may be merged into dev.</strong></p><ul><li>Still needed before the merge: 1 review(s) by an agent or a person.</li></ul></div>
+<div class="box"><p><strong>Whether commit e630d0999f6b of DEMO-001 may be merged into dev.</strong></p><ul><li>Still needed before the merge: 1 review(s) by an agent or a person.</li></ul></div>
 </section>
 <section id="why"><h2>Why a person</h2>
 <p>The task was declared low risk. Paths it changes raise it to medium.</p>
@@ -78,10 +78,10 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>Gate runs</td><td>3</td></tr><tr><td>Versions sent back</td><td>2</td></tr><tr><td>A gate failed, then passed on the same commit</td><td>0</td></tr><tr><td>Stops for a conflict with the integration branch</td><td>0</td></tr><tr><td>Versions a person was asked about</td><td>1</td></tr><tr><td>This change, by kind of file</td><td>code 24 · tests 74 · docs 0 · settings 0</td></tr></tbody></table>
 </section>
 <section id="commands"><h2>When you have decided</h2>
-<p>Your review is recorded on this exact commit. Then wt finish gates it once more and merges it.</p>
-<p>It may be merged:</p><code class="cmd">asdk task verify DEMO-001 --check review --result pass --executor human --sha 11e5fae0785b946fb67665f30293c5de3d206c28</code>
-<p>It may not:</p><code class="cmd">asdk task verify DEMO-001 --check review --result fail --executor human --sha 11e5fae0785b946fb67665f30293c5de3d206c28</code>
-<p>Then:</p><code class="cmd">asdk wt finish DEMO-001</code>
+<p>Your review is recorded for this change: for this commit, and for the commit a rebase gives the same change. The command then goes on by itself: the gate runs once more on the commit to merge, and it is merged.</p>
+<p>The change on this page is d0c03456d27a. The commands name it: a review is not recorded when the change is no longer this one.</p>
+<p>It may be merged:</p><code class="cmd">asdk flow approve DEMO-001 --change d0c03456d27a</code>
+<p>It may not:</p><code class="cmd">asdk flow refuse DEMO-001 --change d0c03456d27a --reason &quot;why&quot;</code>
 </section>
 </main>
 </body>

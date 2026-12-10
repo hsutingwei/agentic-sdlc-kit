@@ -76,6 +76,7 @@ export async function runWt(argv, { env, out }) {
       out(`not merged: ${scope.outside.length} changed file(s) are outside the scope of ${result.brief_from === 'record' ? 'the brief recorded for the task' : briefPath(id)}:`);
       for (const o of scope.outside) out(`  ${o.path}  ${o.reason === 'forbidden' ? `forbidden by ${o.glob}` : 'not in the allowed paths'}`);
       out('Bring the branch back inside the scope (a new commit needs new reviews), or a human may accept this commit with a passing review:');
+      if (result.change_id) out(`  asdk flow approve ${id} --change ${result.change_id.slice(0, 12)}   (of the change, at whatever commit a rebase gives it; it goes on to the merge)`);
       out(`  asdk task verify ${id} --check review --result pass --executor human --sha ${sha}`);
       out('then run wt finish again; the commit stays the same while the integration branch does not move.');
       await sayPage(env, id, out);
@@ -88,6 +89,7 @@ export async function runWt(argv, { env, out }) {
         const basis = result.rule.from_profile ? (result.profile ? ` (verifiers from profile ${result.profile})` : ' (task without a profile: 1 verifier)') : '';
         out(`not merged: ${risk.effective} risk needs ${reviews.missing.join(' and ')} of ${sha.slice(0, 12)}${basis}.`);
       }
+      if (result.change_id) out(`a person passes the change and goes on to the merge with: asdk flow approve ${id} --change ${result.change_id.slice(0, 12)}`);
       out(`record a review with: asdk task verify ${id} --check review --result pass|fail --executor agent|human --sha ${sha}`);
       out('then run wt finish again; the commit stays the same while the integration branch does not move.');
       await sayPage(env, id, out);

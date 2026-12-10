@@ -88,8 +88,12 @@ const TEXT = {
     courseRows: { gate_runs: 'Gate runs', sent_back: 'Versions sent back', flaky_gates: 'A gate failed, then passed on the same commit', conflicts: 'Stops for a conflict with the integration branch', asked_person: 'Versions a person was asked about', size: 'This change, by kind of file' },
     kinds: { code: 'code', test: 'tests', docs: 'docs', config: 'settings' },
     commands: 'When you have decided',
-    commandsIntro: 'Your review is recorded on this exact commit. Then wt finish gates it once more and merges it.',
-    commandsIntroOwed: (parts) => `Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs ${parts.join(', ')}. With that, wt finish gates the commit once more and merges it.`,
+    commandsIntro: 'Your review is recorded for this change: for this commit, and for the commit a rebase gives the same change. The command then goes on by itself: the gate runs once more on the commit to merge, and it is merged.',
+    commandsIntroOwed: (parts) => `Your review is recorded for this change: for this commit, and for the commit a rebase gives the same change. A passing review by you is not enough for the merge: it still needs ${parts.join(', ')}. The command says what is still owed when it stops.`,
+    commandsIntroCommit: 'Your review is recorded on this exact commit. Then wt finish gates it once more and merges it.',
+    commandsIntroCommitOwed: (parts) => `Your review is recorded on this exact commit. A passing review by you is not enough for the merge: it still needs ${parts.join(', ')}. With that, wt finish gates the commit once more and merges it.`,
+    changeLine: (id) => `The change on this page is ${id}. The commands name it: a review is not recorded when the change is no longer this one.`,
+    reasonHere: 'why',
     agentFirst: 'First, the review by an agent that the merge needs. A review that fails after yours blocks the merge until you record yours again:',
     pass: 'It may be merged:',
     fail: 'It may not:',
@@ -167,8 +171,12 @@ const TEXT = {
     courseRows: { gate_runs: '關卡執行次數', sent_back: '被退回的版本數', flaky_gates: '同一個 commit 關卡先失敗後通過', conflicts: '和整合分支衝突而停下的次數', asked_person: '要人審查的版本數', size: '這次改動，依檔案種類' },
     kinds: { code: '程式', test: '測試', docs: '文件', config: '設定' },
     commands: '決定之後',
-    commandsIntro: '你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。',
-    commandsIntroOwed: (parts) => `你的審查會記在這一個 commit 上。只有你的審查通過還不能合併：還缺 ${parts.join('、')}。補齊之後，wt finish 會再過一次關卡並合併。`,
+    commandsIntro: '你的審查會記在這個改動上：這個 commit，以及重新整理分支之後同一個改動的 commit 都算。指令接著會自己往下做：在要合併的 commit 上再過一次關卡，然後合併。',
+    commandsIntroOwed: (parts) => `你的審查會記在這個改動上：這個 commit，以及重新整理分支之後同一個改動的 commit 都算。只有你的審查通過還不能合併：還缺 ${parts.join('、')}。指令停下時會說明還缺什麼。`,
+    commandsIntroCommit: '你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。',
+    commandsIntroCommitOwed: (parts) => `你的審查會記在這一個 commit 上。只有你的審查通過還不能合併：還缺 ${parts.join('、')}。補齊之後，wt finish 會再過一次關卡並合併。`,
+    changeLine: (id) => `這一頁的改動是 ${id}。指令裡寫了這個編號：改動已經不是這一個的時候，審查不會被記下。`,
+    reasonHere: '原因',
     agentFirst: '先補上合併需要的 agent 審查。在你之後才沒通過的審查會再擋下合併，直到你重新記一次你的審查：',
     pass: '可以合併：',
     fail: '不可以：',
@@ -351,14 +359,24 @@ export function renderPage(m) {
   ]);
 
   // 9. The commands, last: after everything above has been read.
+  // A person names the change they read. Where its id could not be told, the commit, with the commands there were.
+  const change = m.change ? m.change.slice(0, 12) : null;
   const verify = (outcome) => `asdk task verify ${m.task.id} --check review --result ${outcome} --executor human --sha ${m.head}`;
-  section('commands', t.commands, [
-    `<p>${escapeHtml(owed.length ? t.commandsIntroOwed(owed) : t.commandsIntro)}</p>`,
-    ...(agentOwed ? [`<p>${escapeHtml(t.agentFirst)}</p><code class="cmd">${escapeHtml(`asdk review run --task ${m.task.id}`)}</code>`] : []),
-    `<p>${escapeHtml(t.pass)}</p><code class="cmd">${escapeHtml(verify('pass'))}</code>`,
-    `<p>${escapeHtml(t.fail)}</p><code class="cmd">${escapeHtml(verify('fail'))}</code>`,
-    `<p>${escapeHtml(t.then)}</p><code class="cmd">${escapeHtml(`asdk wt finish ${m.task.id}`)}</code>`,
-  ]);
+  const cmd = (label, text) => `<p>${escapeHtml(label)}</p><code class="cmd">${escapeHtml(text)}</code>`;
+  const agentFirst = agentOwed ? [cmd(t.agentFirst, `asdk review run --task ${m.task.id}`)] : [];
+  section(
+    'commands',
+    t.commands,
+    change
+      ? [
+          `<p>${escapeHtml(owed.length ? t.commandsIntroOwed(owed) : t.commandsIntro)}</p>`,
+          `<p>${escapeHtml(t.changeLine(change))}</p>`,
+          ...agentFirst,
+          cmd(t.pass, `asdk flow approve ${m.task.id} --change ${change}`),
+          cmd(t.fail, `asdk flow refuse ${m.task.id} --change ${change} --reason "${t.reasonHere}"`),
+        ]
+      : [`<p>${escapeHtml(owed.length ? t.commandsIntroCommitOwed(owed) : t.commandsIntroCommit)}</p>`, ...agentFirst, cmd(t.pass, verify('pass')), cmd(t.fail, verify('fail')), cmd(t.then, `asdk wt finish ${m.task.id}`)],
+  );
 
   const title = `${t.title(m.task.id)}${m.task.title ? `: ${m.task.title}` : ''}`;
   return [

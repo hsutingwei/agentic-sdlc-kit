@@ -68,7 +68,8 @@ export function flowOf(f) {
     stages.push({ id: stage, state, reason, evidence, held: HELD.includes(stage), owed_by: who, command });
   };
   const head = f.branch?.head ?? null;
-  const approve = head ? `asdk task verify ${id} --check review --result pass --executor human --sha ${head}` : null;
+  // A person names the change they read; where its id cannot be told, the commit.
+  const approve = !head ? null : f.change ? `asdk flow approve ${id} --change ${f.change.slice(0, 12)}` : `asdk task verify ${id} --check review --result pass --executor human --sha ${head}`;
   const finish = `asdk wt finish ${id}`;
 
   // What ends a task, whichever way it went.
@@ -78,7 +79,7 @@ export function flowOf(f) {
     if (f.ended) return add('acceptance', 'not_required', f.ended.outcome, { at: f.ended.at });
     if (!f.merged) return add('acceptance', f.worktree === 'there' ? 'owed' : 'unknown', f.worktree === 'there' ? 'not_merged' : `worktree_${f.worktree}`, {}, f.worktree === 'there' ? 'person' : null);
     if (f.acceptance && f.acceptance.result !== 'pass') return add('acceptance', 'failed', 'acceptance_failed', { at: f.acceptance.ts, result: f.acceptance.result }, 'person');
-    return add('acceptance', 'waiting_person', 'accept_and_end', f.acceptance ? { checked_at: f.acceptance.ts } : {}, 'person', `asdk task end ${id} --outcome accepted --completed-by <ai|ai_with_human_fixes|human>`);
+    return add('acceptance', 'waiting_person', 'accept_and_end', f.acceptance ? { checked_at: f.acceptance.ts } : {}, 'person', `asdk flow accept ${id} --completed-by <ai|ai_with_human_fixes|human>`);
   };
 
   // A report check of the change, the same in a task that is merged and in one that is not.
@@ -175,7 +176,7 @@ export function flowOf(f) {
         else if (need.agent + need.any === 0) add('agent_review', r.agent > 0 ? 'passed' : 'not_required', r.agent > 0 ? null : 'not_asked', r.agent > 0 ? counts : {});
         else add('agent_review', 'passed', null, { ...counts, ...runs });
 
-        if (r.blocked && r.last_fail === 'human') add('person_review', 'failed', 'person_refused', counts, 'implementer');
+        if (r.blocked && r.last_fail === 'human') add('person_review', 'failed', 'person_refused', { ...counts, ...(r.said ? { said: r.said } : {}) }, 'implementer');
         else if (r.short.human > 0) add('person_review', 'waiting_person', 'review_owed', { ...counts, short: r.short.human }, 'person', approve);
         else if (r.blocked) add('person_review', 'waiting_person', 'failed_review_stands', counts, 'person', approve);
         else if (need.human === 0) add('person_review', r.human > 0 ? 'passed' : 'not_required', r.human > 0 ? null : 'not_asked', r.human > 0 ? counts : {});
@@ -302,6 +303,7 @@ export function flowStatus(env, { taskId }) {
     }
   }
   facts.full = RISKS.indexOf(effective) >= RISKS.indexOf(FULL_FROM);
+  facts.change = headChange;
   // A reviewer run of this commit, or of the change it carries.
   const ofChange = (run) => run.sha === sha || (Boolean(change) && run.change_id === change);
   facts.rule = ruleFor(effective);

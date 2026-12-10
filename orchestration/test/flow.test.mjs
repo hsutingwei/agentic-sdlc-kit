@@ -125,7 +125,7 @@ test('a task from its first commit to its end: each stage passes by what the rec
   assert.deepEqual(states(merged), { brief: 'passed', implementation: 'passed', report: 'passed', gate: 'passed', agent_review: 'passed', person_review: 'passed', merge: 'passed', acceptance: 'waiting_person' });
   assert.deepEqual([merged.merged, merged.at, merged.head, stage(merged, 'report').evidence.commit, stage(merged, 'report').evidence.same_commit, stage(merged, 'brief').evidence], [true, 'acceptance', gated.head, first, false, { read_at_merge: true }]);
   assert.equal(stage(merged, 'gate').evidence.scope, 'inside');
-  assert.ok(stage(merged, 'acceptance').command.startsWith('asdk task end DEMO-001 --outcome accepted'));
+  assert.ok(stage(merged, 'acceptance').command.startsWith('asdk flow accept DEMO-001 --completed-by'));
 
   endTask(env, { taskId: 'DEMO-001', outcome: 'accepted', completedBy: 'ai' });
   const ended = flowStatus(env, { taskId: 'DEMO-001' });
@@ -171,7 +171,7 @@ test('a change that is not ready: uncommitted work, a conflict, a failed gate, f
   assert.equal(finishWorktree(env, { taskId: 'DEMO-001' }).reason, 'scope');
   const outside = flowStatus(env, { taskId: 'DEMO-001' });
   assert.deepEqual([outside.at, stage(outside, 'gate').state, stage(outside, 'gate').reason, stage(outside, 'gate').evidence.outside_scope, stage(outside, 'gate').owed_by], ['gate', 'waiting_person', 'outside_scope', 1, 'person']);
-  assert.ok(stage(outside, 'gate').command.endsWith(`--executor human --sha ${outside.head}`));
+  assert.equal(stage(outside, 'gate').command, `asdk flow approve DEMO-001 --change ${outside.change_id.slice(0, 12)}`);
   verifyTask(env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: outside.head });
   const accepted = flowStatus(env, { taskId: 'DEMO-001' });
   assert.deepEqual([stage(accepted, 'gate').state, stage(accepted, 'gate').evidence.accepted_by_person, stage(accepted, 'gate').evidence.outside_scope], ['passed', true, 1]);
@@ -228,6 +228,11 @@ const of = (over) => {
 test('the stages judged from facts: what a machine owes, what waits for a person, what the records cannot tell', () => {
   const ready = of();
   assert.deepEqual(ready, { at: 'merge', brief: 'passed', implementation: 'passed', report: 'passed', gate: 'passed', agent_review: 'passed', person_review: 'not_required not_asked', merge: 'owed not_merged', acceptance: 'owed not_merged' });
+
+  // A person names the change they read; where its id cannot be told, the commit, with the command there was.
+  const asks = (over) => flowOf(facts({ reviews: { ...facts().reviews, ok: false, short: { agent: 0, human: 1, any: 0 } }, rule: { ...facts().rule, reviews: { any: 0, agent: 0, human: 1 } }, ...over })).stages.find((s) => s.id === 'person_review');
+  assert.deepEqual([asks({ change: 'c'.repeat(40) }).state, asks({ change: 'c'.repeat(40) }).command], ['waiting_person', `asdk flow approve DEMO-001 --change ${'c'.repeat(12)}`]);
+  assert.ok(asks({ change: null }).command.startsWith('asdk task verify DEMO-001 --check review --result pass --executor human --sha '));
 
   // A gate that failed and passed when run again on the same commit passed, and is said to have wavered.
   assert.equal(of({ gate: { ...facts().gate, failed_before: true } }).gate, 'passed flaky');

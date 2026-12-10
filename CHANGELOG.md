@@ -46,8 +46,30 @@ until 1.0 the command line and file formats may still change.
   recorded is refused.
 - Fixed: two reviewer runs of one commit within one second took the same
   folder, and the second stopped with an error.
-- Not yet: the commands "approve and merge" and "accept and end", and an
-  implementer started by the kit.
+
+### Added: what a person decides (`asdk flow approve`, `refuse`, `accept`)
+
+- `asdk flow approve <ID> --change <id>` records a passing review by a person
+  and goes on as `flow next` does, to the merge or to whatever still stops it.
+  One command in place of a review recorded on a 40-character commit and
+  `wt finish` after it.
+- `asdk flow refuse <ID> --change <id> --reason <text>` records a review that
+  did not pass, with the reason. The change goes back to whoever implements,
+  and the flow runs nothing on it. It does not use up the one change the flow
+  sends back by itself.
+- `--change` is the id of the change the person read, as the page and the flow
+  print it (eight characters or more). When the branch carries another change
+  by then, nothing is recorded. The review counts for the change, so another
+  task merged meanwhile does not lose it.
+- `asdk flow accept <ID> --completed-by <who>` records the acceptance of a
+  merged task and ends it. A task that is not merged is refused. It says which
+  stages the task was merged without.
+- The same answer is on record once: running a command again records nothing.
+- The reviewer's page, `flow status`, `flow next` and `wt finish` print the new
+  commands. `asdk task verify`, `asdk wt finish` and `asdk task end` work as
+  before.
+- The commands cannot know that a person ran them.
+- Not yet: an implementer started by the kit.
 
 ### Changed: a review counts for the change it was recorded with
 

@@ -26,7 +26,10 @@ verdict and the counts were recorded ([ADR-0010](0010-report-verification.md)).
 2. **The order is the order of a decision.** What is asked; why a person; what
    was not checked; findings of reviewer agents, proven ones first; the change;
    what machines checked; what the agent said; how the task went; the commands.
-   What the agent says of itself comes after what was measured. The commands are
+   What the agent says of itself comes after what was measured. The commands
+   are those of a person in the flow, and name the change the page shows
+   (added 2026-12-10, [ADR-0013](0013-task-flow.md), decision 15); where the
+   id of the change cannot be told they name the commit. The commands are
    last, so that approving is not the first thing a reader can do.
 
 3. **"What was not checked" holds only what the records say for certain.** A

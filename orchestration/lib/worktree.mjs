@@ -324,7 +324,7 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   const scope = brief ? scopeCheck(brief.brief, changed) : null;
 
   const run = runGate(env, { gate, cwd: wtPath, taskId, record: true, rulesFrom: root, now: now ? () => now : undefined });
-  const outcome = { gate: run, risk: run.summary.risk, rule, profile: task.profile ?? null, head_sha: verified, scope, brief_from: brief?.from ?? null };
+  const outcome = { gate: run, risk: run.summary.risk, rule, profile: task.profile ?? null, head_sha: verified, change_id: change ?? null, scope, brief_from: brief?.from ?? null };
   // Why a commit was not merged is on record each time: how often a change was sent back,
   // and how often and how long a person was waited for, are counted from these.
   const refused = (reason, more = {}) => {

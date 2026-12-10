@@ -1,6 +1,9 @@
 // asdk flow status <ID> [--json]
 // asdk flow next <ID> [--claude <path>] [--json]
 // asdk flow brief <ID> --file <path>
+// asdk flow approve <ID> --change <id> [--claude <path>] [--json]
+// asdk flow refuse <ID> --change <id> --reason <text> [--json]
+// asdk flow accept <ID> --completed-by <ai|ai_with_human_fixes|human> [--json]
 //
 // status: where a task stands in its flow: every stage, whether it passed, and by
 // what the kit knows that. Reads only; exit 0 whatever the stages say.
@@ -11,6 +14,13 @@
 //
 // brief: records a brief for a task in the kit's data, for a task whose brief is
 // not on the integration branch.
+//
+// approve, refuse, accept: what a person decides. approve records a passing
+// review of the change the person names and goes on as `next` does, with its exit
+// codes. refuse records one that did not pass, with the reason: exit 1, the
+// change goes back. accept records the acceptance of a merged task and ends it:
+// exit 0. A change that is no longer the one named is refused, and nothing is
+// recorded.
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -20,11 +30,15 @@ import { findClaude } from '../../adapters/claude-code/sterile.mjs';
 import { recordBrief } from '../../governance/gate/brief.mjs';
 import { flowStatus } from '../lib/flow.mjs';
 import { flowNext } from '../lib/flow-next.mjs';
+import { flowAccept, reviewByPerson } from '../lib/flow-person.mjs';
 
 const STATUS = 'asdk flow status <ID> [--json]';
 const NEXT = 'asdk flow next <ID> [--claude <path>] [--json]';
 const BRIEF = 'asdk flow brief <ID> --file <path>';
-const USAGE = `${STATUS} | ${NEXT} | ${BRIEF}`;
+const APPROVE = 'asdk flow approve <ID> --change <id> [--claude <path>] [--json]';
+const REFUSE = 'asdk flow refuse <ID> --change <id> --reason <text> [--json]';
+const ACCEPT = 'asdk flow accept <ID> --completed-by <ai|ai_with_human_fixes|human> [--json]';
+const USAGE = `${STATUS} | ${NEXT} | ${BRIEF} | ${APPROVE} | ${REFUSE} | ${ACCEPT}`;
 
 /** Exit codes of `flow next`: waiting for a person is neither done nor a failure. */
 export const EXIT = { merged: 0, ended: 0, implementer: 1, person: 3 };
@@ -108,11 +122,11 @@ function because(stage, flow) {
     case 'records_short':
       return `the records hold ${reviewsOf(e)} of the merged commit, fewer than the policy asks for now`;
     case 'person_refused':
-      return 'a person reviewed this commit and did not pass it';
+      return `a person reviewed this change and did not pass it${e.said ? `: ${e.said}` : ''}`;
     case 'review_owed':
       return `${n(e.short, 'review')} by a person owed`;
     case 'failed_review_stands':
-      return 'a failed review stands until a person passes this commit';
+      return 'a failed review stands until a person passes this change';
     case 'not_merged':
       return 'not merged yet';
     case 'refused_gate':
@@ -229,11 +243,22 @@ export function renderStop(result) {
   else if (stop.kind === 'ended') lines.push(`the task has ended: ${stop.reason}`);
   else if (stop.kind === 'person') lines.push(`waits for a person at ${LABEL[stop.stage]}: ${why()}`);
   else if (stop.sent_back) lines.push(`sent back to whoever implements${stop.already ? ' (as before: the change has not changed since)' : ''}: ${why()}`);
+  else if (stop.reason === 'person_refused') lines.push(`back to whoever implements: ${why()}`);
   else lines.push(`not ready at ${LABEL[stop.stage]}: ${why()}`);
   if (stop.command && !['gate', 'finding'].includes(stop.reason)) lines.push(`  ${stop.command}`);
   for (const note of stop.notes ?? []) lines.push(`  what the reviewer found: ${note}`);
   if (stop.page) lines.push(`  a page for the reviewer: ${stop.page}`);
   return lines;
+}
+
+/** What `flow next` did and why it stopped, as text. */
+function printNext(result, out) {
+  for (const step of result.steps) out(`${DID[step.did]}: ${step.result}`);
+  if (result.steps.length) out('');
+  // The mark is where this command stopped: it waits for the brief and the report, which wt finish does not.
+  for (const line of renderStages({ ...result.flow, at: result.stop.stage ?? result.flow.at })) out(line);
+  out('');
+  for (const line of renderStop(result)) out(line);
 }
 
 export async function runFlow(argv, { env, cwd, out }) {
@@ -251,15 +276,56 @@ export async function runFlow(argv, { env, cwd, out }) {
     if (positionals.length !== 1) throw usageError(`usage: ${NEXT}`);
     const result = flowNext(env, { taskId: positionals[0], claude: findClaude(env, values.claude) });
     if (values.json) out(JSON.stringify(result));
-    else {
-      for (const step of result.steps) out(`${DID[step.did]}: ${step.result}`);
-      if (result.steps.length) out('');
-      // The mark is where this command stopped: it waits for the brief and the report, which wt finish does not.
-      for (const line of renderStages({ ...result.flow, at: result.stop.stage ?? result.flow.at })) out(line);
-      out('');
-      for (const line of renderStop(result)) out(line);
-    }
+    else printNext(result, out);
     return EXIT[result.stop.kind];
+  }
+  if (sub === 'approve') {
+    const { values, positionals } = parse(rest, { change: { type: 'string' }, claude: { type: 'string' }, json: { type: 'boolean' } }, { positionals: 1, usage: APPROVE });
+    if (positionals.length !== 1) throw usageError(`usage: ${APPROVE}`);
+    const [taskId] = positionals;
+    const review = reviewByPerson(env, { taskId, change: requireOption(values, 'change', APPROVE), result: 'pass' });
+    // Said before the flow goes on: what follows may stop for a reason of its own, and the review is on record by then.
+    if (!values.json) {
+      if (review.recorded) out(`recorded: a person passed change ${short(review.change)} of ${taskId}, at commit ${short(review.head)}`);
+      else if (review.why === 'already') out(`a person's pass of change ${short(review.change)} is on record, and no review failed after it: nothing was recorded`);
+      if (review.recorded || review.why === 'already') out('');
+    }
+    const result = flowNext(env, { taskId, claude: findClaude(env, values.claude) });
+    if (values.json) out(JSON.stringify({ review: { recorded: review.recorded, why: review.why, change: review.change, head: review.head }, ...result }));
+    else printNext(result, out);
+    return EXIT[result.stop.kind];
+  }
+  if (sub === 'refuse') {
+    const { values, positionals } = parse(rest, { change: { type: 'string' }, reason: { type: 'string' }, json: { type: 'boolean' } }, { positionals: 1, usage: REFUSE });
+    if (positionals.length !== 1) throw usageError(`usage: ${REFUSE}`);
+    const [taskId] = positionals;
+    const reason = requireOption(values, 'reason', REFUSE);
+    const review = reviewByPerson(env, { taskId, change: requireOption(values, 'change', REFUSE), result: 'fail', reason });
+    if (values.json) out(JSON.stringify({ review: { recorded: review.recorded, why: review.why, change: review.change, head: review.head }, flow: review.flow }));
+    else if (review.why === 'ended') out(`task ${taskId} has ended (${review.flow.ended.outcome}): nothing was recorded`);
+    else if (review.why === 'merged') out(`the change of ${taskId} is merged already: nothing was recorded. What was merged is refused by ending the task: asdk task end ${taskId} --outcome rejected`);
+    else {
+      for (const line of renderStages({ ...review.flow, at: 'person_review' })) out(line);
+      out('');
+      if (review.recorded) out(`recorded: a person did not pass change ${short(review.change)} of ${taskId}. It goes back to whoever implements: ${reason}`);
+      else out(`a person's refusal of change ${short(review.change)} is on record already: nothing was recorded, and the reason on record stands`);
+    }
+    return EXIT.implementer;
+  }
+  if (sub === 'accept') {
+    const { values, positionals } = parse(rest, { 'completed-by': { type: 'string' }, json: { type: 'boolean' } }, { positionals: 1, usage: ACCEPT });
+    if (positionals.length !== 1) throw usageError(`usage: ${ACCEPT}`);
+    const [taskId] = positionals;
+    const result = flowAccept(env, { taskId, completedBy: requireOption(values, 'completed-by', ACCEPT) });
+    if (values.json) out(JSON.stringify(result));
+    else {
+      for (const line of renderStages(result.flow)) out(line);
+      out('');
+      if (result.ended) out(`accepted: ${taskId} has ended, completed by ${result.flow.ended.completed_by}`);
+      else out(`task ${taskId} had ended before (${result.already}): nothing was recorded`);
+      if (result.without.length) out(`on record for it: ${result.without.map((stage) => `${LABEL[stage.id]} (${stage.state === 'missed' ? because(stage, result.flow) : 'the records cannot tell'})`).join('; ')}`);
+    }
+    return result.ended || result.already === 'accepted' ? 0 : 1;
   }
   if (sub === 'brief') {
     const { values, positionals } = parse(rest, { file: { type: 'string' } }, { positionals: 1, usage: BRIEF });

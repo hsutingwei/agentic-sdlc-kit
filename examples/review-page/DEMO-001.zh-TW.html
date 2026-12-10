@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>DEMO-001 的審查: Add due dates to todo items</h1>
-<p class="meta">commit 11e5fae0785b · 要合併到 dev · 產生於 2026-12-09T15:11:46.562Z</p>
+<p class="meta">commit e630d0999f6b · 要合併到 dev · 產生於 2026-12-10T13:49:28.882Z</p>
 <section id="asked"><h2>要你決定什麼</h2>
-<div class="box"><p><strong>DEMO-001 的 commit 11e5fae0785b 可不可以合併到 dev。</strong></p><ul><li>合併前還缺：1 次審查（agent 或人都可以）。</li></ul></div>
+<div class="box"><p><strong>DEMO-001 的 commit e630d0999f6b 可不可以合併到 dev。</strong></p><ul><li>合併前還缺：1 次審查（agent 或人都可以）。</li></ul></div>
 </section>
 <section id="why"><h2>為什麼要你看</h2>
 <p>任務宣告的風險是 low，改到的路徑把它拉高到 medium。</p>
@@ -78,10 +78,10 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td>關卡執行次數</td><td>3</td></tr><tr><td>被退回的版本數</td><td>2</td></tr><tr><td>同一個 commit 關卡先失敗後通過</td><td>0</td></tr><tr><td>和整合分支衝突而停下的次數</td><td>0</td></tr><tr><td>要人審查的版本數</td><td>1</td></tr><tr><td>這次改動，依檔案種類</td><td>程式 24 · 測試 74 · 文件 0 · 設定 0</td></tr></tbody></table>
 </section>
 <section id="commands"><h2>決定之後</h2>
-<p>你的審查會記在這一個 commit 上。之後 wt finish 會再過一次關卡並合併。</p>
-<p>可以合併：</p><code class="cmd">asdk task verify DEMO-001 --check review --result pass --executor human --sha 11e5fae0785b946fb67665f30293c5de3d206c28</code>
-<p>不可以：</p><code class="cmd">asdk task verify DEMO-001 --check review --result fail --executor human --sha 11e5fae0785b946fb67665f30293c5de3d206c28</code>
-<p>接著：</p><code class="cmd">asdk wt finish DEMO-001</code>
+<p>你的審查會記在這個改動上：這個 commit，以及重新整理分支之後同一個改動的 commit 都算。指令接著會自己往下做：在要合併的 commit 上再過一次關卡，然後合併。</p>
+<p>這一頁的改動是 d0c03456d27a。指令裡寫了這個編號：改動已經不是這一個的時候，審查不會被記下。</p>
+<p>可以合併：</p><code class="cmd">asdk flow approve DEMO-001 --change d0c03456d27a</code>
+<p>不可以：</p><code class="cmd">asdk flow refuse DEMO-001 --change d0c03456d27a --reason &quot;原因&quot;</code>
 </section>
 </main>
 </body>

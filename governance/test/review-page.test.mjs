@@ -124,8 +124,13 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   assert.ok(sectionOf(html, 'diff').includes(`${451 - MAX_FILE_LINES} more line(s) are not shown. See them with: git diff `));
   assert.ok(sectionOf(html, 'machines').includes('Gate G2: pass') && sectionOf(html, 'machines').includes('Scope: all 2 changed file(s) are inside the scope of the brief.'));
   assert.ok(sectionOf(html, 'agent').includes('No report of the agent was checked'));
-  assert.ok(sectionOf(html, 'commands').includes(`asdk task verify DEMO-001 --check review --result pass --executor human --sha ${sha}`));
-  assert.ok(html.indexOf('--result pass') > html.indexOf('<section id="course">'), 'the commands come after everything else');
+  // The commands name the change the page shows. Where its id cannot be told they name the commit, as before.
+  assert.match(model.change, /^[0-9a-f]{40}$/);
+  assert.ok(sectionOf(html, 'commands').includes(`asdk flow approve DEMO-001 --change ${model.change.slice(0, 12)}`) && sectionOf(html, 'commands').includes(`asdk flow refuse DEMO-001 --change ${model.change.slice(0, 12)} --reason`));
+  assert.ok(sectionOf(html, 'commands').includes(`The change on this page is ${model.change.slice(0, 12)}.`) && !sectionOf(html, 'commands').includes('asdk task verify'));
+  assert.ok(html.indexOf('asdk flow approve') > html.indexOf('<section id="course">'), 'the commands come after everything else');
+  const byCommit = sectionOf(renderPage({ ...model, change: null }), 'commands');
+  assert.ok(byCommit.includes(`asdk task verify DEMO-001 --check review --result pass --executor human --sha ${sha}`) && byCommit.includes('asdk wt finish DEMO-001') && !byCommit.includes('asdk flow'));
   // How the task went counts versions of the change, as the report does, and says the stops for a conflict.
   const rows = sectionOf(html, 'course').split('<tr>').slice(2).map((row) => row.split('</td>').slice(0, 2).map((cell) => cell.slice(cell.lastIndexOf('>') + 1)));
   assert.deepEqual(rows.slice(0, 5), [['Gate runs', '1'], ['Versions sent back', '0'], ['A gate failed, then passed on the same commit', '0'], ['Stops for a conflict with the integration branch', '0'], ['Versions a person was asked about', '1']]);
@@ -139,7 +144,7 @@ test('the page of a commit that waits for a review: what is asked, why, what was
   assert.ok(sectionOf(page, 'asked').includes('A review of this commit failed. A passing review by you overrules it.'));
   // One review by an agent or a person is asked for: a passing review by a person leaves nothing owed, and the page says it merges.
   assert.deepEqual(reviewed.after_pass, { agent: 0, human: 0, any: 0 });
-  assert.ok(sectionOf(page, 'commands').includes('Then wt finish gates it once more and merges it.'));
+  assert.ok(sectionOf(page, 'commands').includes('The command then goes on by itself: the gate runs once more on the commit to merge, and it is merged.'));
   assert.equal(page.includes('Two ways from here:') || sectionOf(page, 'commands').includes('asdk review run'), false, 'the review of the person is enough here, and the page sends them nowhere else');
   assert.ok(sectionOf(page, 'reviewers').includes('Reviewer 1 (sonnet): Concerns') && sectionOf(page, 'reviewers').includes('proven by a failing test'));
   assert.ok(sectionOf(page, 'reviewers').indexOf('The list is wrong') < sectionOf(page, 'reviewers').indexOf('A suspected problem that is not there'));
@@ -198,10 +203,10 @@ test('where the rule asks for an agent and a person, the page says what a passin
   const first = renderPage(waiting);
   assert.ok(sectionOf(first, 'asked').includes('Still needed before the merge: 1 review(s) by an agent, 1 review(s) by a person.'));
   assert.ok(sectionOf(first, 'commands').includes('A passing review by you is not enough for the merge: it still needs 1 review(s) by an agent.'));
-  assert.equal(sectionOf(first, 'commands').includes('Then wt finish gates it once more and merges it.'), false);
+  assert.equal(sectionOf(first, 'commands').includes('The command then goes on by itself'), false);
   // The command of the review they cannot give is there, before theirs; nothing failed, so there are no two ways.
   const before = (html, a, b) => html.indexOf(a) >= 0 && html.indexOf(a) < html.indexOf(b);
-  assert.ok(before(sectionOf(first, 'commands'), 'asdk review run --task DEMO-001', '--result pass'));
+  assert.ok(before(sectionOf(first, 'commands'), 'asdk review run --task DEMO-001', 'asdk flow approve'));
   assert.equal(first.includes('Two ways from here:'), false);
 
   // The reviewer agent does not accept the commit. A person can overrule that, and is not a review by an agent.
@@ -211,10 +216,10 @@ test('where the rule asks for an agent and a person, the page says what a passin
   const second = renderPage(failed);
   assert.ok(sectionOf(second, 'asked').includes('A passing review by you overrules it, and the merge then still needs: 1 review(s) by an agent.'));
   assert.equal(sectionOf(second, 'asked').includes('overrules it.'), false, 'not the sentence of a rule that one review satisfies');
-  assert.ok(sectionOf(second, 'commands').includes('it still needs 1 review(s) by an agent. With that, wt finish gates the commit once more and merges it.'));
+  assert.ok(sectionOf(second, 'commands').includes('it still needs 1 review(s) by an agent. The command says what is still owed when it stops.'));
   // What ends it is said: another commit, or this one with the agent's review first and the person's after it.
   assert.ok(sectionOf(second, 'asked').includes('Two ways from here:<ul><li>The change is changed.') && sectionOf(second, 'asked').includes('A reviewer agent reviews it again first (asdk review run --task DEMO-001).'));
-  assert.ok(before(sectionOf(second, 'commands'), 'asdk review run --task DEMO-001', '--result pass'));
+  assert.ok(before(sectionOf(second, 'commands'), 'asdk review run --task DEMO-001', 'asdk flow approve'));
   const chinese = renderPage({ ...failed, language: 'zh-TW' });
   assert.ok(sectionOf(chinese, 'asked').includes('接下來有兩條路：') && sectionOf(chinese, 'commands').includes('先補上合併需要的 agent 審查。'));
   assert.ok(sectionOf(chinese, 'asked').includes('1 次 agent 的審查') && sectionOf(chinese, 'commands').includes('1 次 agent 的審查'));

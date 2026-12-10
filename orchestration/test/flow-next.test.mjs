@@ -83,7 +83,7 @@ test('a low-risk change goes from its commit to the merge in one go; a medium on
   report(env, repo, wt, sb, 'DEMO-001', ['src/server.mjs']);
   const done = flowNext(env, { taskId: 'DEMO-001', claude });
   assert.deepEqual([stopOf(done), did(done)], [['merged', 'accept_and_end', 'acceptance'], ['finish reviews', 'review accept', 'finish merged']]);
-  assert.ok(done.stop.command.startsWith('asdk task end DEMO-001 --outcome accepted'));
+  assert.ok(done.stop.command.startsWith('asdk flow accept DEMO-001 --completed-by'));
   // Again: nothing is done twice.
   const again = runAsdk(sb, ['flow', 'next', 'DEMO-001', '--claude', FAKE], { env });
   assert.equal(again.status, 0, again.stderr);

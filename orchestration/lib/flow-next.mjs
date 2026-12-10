@@ -88,6 +88,10 @@ export function flowNext(env, { taskId, claude, now }) {
     const made = stage(flow, 'implementation');
     if (open(made)) return stop('implementer', made.reason, made);
 
+    // A person who did not pass the change has answered: nothing is run on it, it goes back.
+    const person = stage(flow, 'person_review');
+    if (person.state === 'failed') return stop('implementer', person.reason, person);
+
     const report = stage(flow, 'report');
     if (report.state === 'unknown') return stop('person', report.reason, report);
     if (open(report)) return stop(report.state === 'waiting_person' ? 'person' : 'implementer', report.reason, report);
@@ -125,8 +129,6 @@ export function flowNext(env, { taskId, claude, now }) {
       continue;
     }
 
-    const person = stage(flow, 'person_review');
-    if (person.state === 'failed') return stop('implementer', person.reason, person);
     if (person.state === 'waiting_person') return stop('person', person.reason, person, page(env, taskId));
 
     // Everything the merge waits for is there.

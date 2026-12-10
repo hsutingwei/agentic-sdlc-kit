@@ -1,8 +1,8 @@
 # ADR-0013: Read a task as one flow of stages
 
-- **Status:** Accepted for the first two of four parts: reading the flow
-  (decisions 1 to 8) and going on with it (9 to 14). The two commands of a
-  person and an implementer started by the kit are planned and not decided here.
+- **Status:** Accepted for the first three of four parts: reading the flow
+  (decisions 1 to 8), going on with it (9 to 14) and what a person decides
+  (15 to 19). An implementer started by the kit is planned and not decided here.
 - **Date:** 2026-12-10
 
 ## Context
@@ -113,6 +113,44 @@ commit, a checked report would be lost at the first rebase.
     once without a person, because the proof is a failing test and the time
     saved is a person's; everything after that one waits for a person.
 
+15. **A person has three commands, and names the change they read.**
+    `asdk flow approve <ID> --change <id>` records a passing review and goes on
+    as `flow next` does, to the merge or to whatever still stops it.
+    `asdk flow refuse <ID> --change <id> --reason <text>` records one that did
+    not pass, with the reason, and the change goes back to whoever implements.
+    `asdk flow accept <ID> --completed-by <who>` records the acceptance and ends
+    the task. The id is the one the page and the flow print, or its first eight
+    characters or more. The roadmap asked for two commands; the refusal is the
+    third, because without it a person who says no has only the long command,
+    and nowhere to say why.
+
+16. **A review is not recorded for a change that is no longer the one named.**
+    The page is read for minutes or hours, and the branch can get another commit
+    meanwhile. The command compares the id it is given with the change the
+    branch carries now, and when they differ it records nothing and says so.
+    What is not committed is not reviewed either.
+
+17. **The review of a person is recorded with the id of the change**, and
+    counts at the commit a rebase gives that change
+    ([ADR-0007](0007-risk-and-merge-policy.md), decision 7). Without that,
+    "approve and merge" would stop whenever another task was merged while the
+    person read: the pass would be of a commit that is no longer the one to
+    merge. The gate still runs on the commit that is merged.
+
+18. **The same answer is on record once.** A pass of a person that stands (no
+    review failed after it) is not recorded again, nor a refusal that stands,
+    nor an acceptance that passed. Run again, each command says what is there
+    and goes on from it. A refusal by a person does not use up the one change
+    the flow sends back by itself (decision 11), and the flow runs nothing on a
+    change a person refused.
+
+19. **What is not merged is not accepted.** `flow accept` asks that the change
+    was merged by the kit, and says which stages the task was merged without
+    (`missed`) or the records cannot tell (`unknown`). It does not refuse for
+    those: the merge is done. `asdk task end` is unchanged and still ends a
+    task whatever its state; it is the command for a task that is rejected,
+    given up or put off.
+
 ## Alternatives considered
 
 - **A state file per task, updated by each command.** Faster to read, and it
@@ -133,6 +171,18 @@ commit, a checked report would be lost at the first rebase.
   that costs no attention.
 - **A limit counted per commit.** A rebase gives a change another commit, so a
   task that waits while others merge would start reviewers without end.
+- **Approve with no id**, of whatever the branch is at. Shorter, and a pass
+  could then land on a commit the person never saw.
+- **Name the commit and not the change.** The commit is what the page shows
+  first, and it is another one after every rebase, while what the person read
+  is the same.
+- **Keep reviews per commit and have the approval rebase first.** The pass of
+  the person would then be on the right commit, and every review by an agent
+  would be on the old one: the reviewers would run again at each rebase, up to
+  their limit.
+- **Refuse to accept a task that was merged without a stage.** Nothing can be
+  done about it then but to end the task another way, and the record would say
+  less.
 - **One state for "not there"** in place of `owed`, `missed` and `unknown`. A
   task that was merged without a report and a task whose records are too old to
   say are different things to a person who reads them.
@@ -152,6 +202,17 @@ commit, a checked report would be lost at the first rebase.
   is now. A policy that was changed since shows as `unknown`, not as a fault.
 - A branch that was merged by hand, without `wt finish`, is not told apart from
   a branch with no commits.
-- Not here: the two commands "approve and merge" and "accept and end", and an
-  implementer started by the kit. Until then "sent back" is an answer of the
-  command; whoever called it hands the findings on.
+- A person who is asked runs one command, printed whole on the page and by
+  the flow, in place of a review recorded on a 40-character commit and
+  `wt finish` after it. The commands there were still work.
+- The three commands record what a person decided and cannot know that a
+  person ran them, as `asdk task verify --executor human` cannot.
+- A review recorded with `asdk task verify` carries no id of a change, so it
+  still counts for its commit alone.
+- `flow approve` waits for the brief and the checked report as `flow next`
+  does. In a project that merges with `wt finish` alone, the pass is recorded
+  and the command then says what the flow still asks for; `wt finish` counts
+  the pass.
+- Not here: an implementer started by the kit. Until then "sent back" is an
+  answer of the command; whoever called it hands the findings, and the reason
+  a person gave, on.

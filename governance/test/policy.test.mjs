@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeRule, reviewStatus, validateMergePolicy } from '../gate/policy.mjs';
+import { humanAccepted, mergeRule, reviewsOf, reviewStatus, validateMergePolicy } from '../gate/policy.mjs';
 
 const GATES = { G1: { verifies: 'unit', steps: [] }, G2: { verifies: 'integration', steps: [] }, G3: { steps: [] } };
 const POLICY = {
@@ -65,4 +65,23 @@ test('a failing review blocks until a human passes the commit after it', () => {
   assert.equal(reviewStatus([review('fail', 'agent'), review('pass', 'agent')], SHA, need1).blocked, true);
   assert.equal(reviewStatus([review('fail', 'agent'), review('pass', 'human')], SHA, need1).ok, true);
   assert.equal(reviewStatus([review('fail', 'agent', OTHER)], SHA, need1).blocked, false);
+});
+
+test('a review recorded with the id of its change counts at another commit of that change', () => {
+  const CHANGE = 'c'.repeat(40);
+  const of = (result, executor, change, sha = OTHER) => ({ ...review(result, executor, sha), change });
+  const need1 = need({ any: 1 });
+  // The commit is another one after a rebase, and the change is the one that was reviewed.
+  assert.equal(reviewStatus([of('pass', 'agent', CHANGE)], SHA, need1, CHANGE).ok, true);
+  assert.deepEqual(reviewsOf([of('pass', 'agent', CHANGE), review('pass', 'human'), review('pass', 'agent', OTHER)], SHA, CHANGE).map((v) => v.executor), ['agent', 'human']);
+  // Not without the id of the change the commit carries, not for another change, and not a review recorded without one.
+  assert.equal(reviewStatus([of('pass', 'agent', CHANGE)], SHA, need1).ok, false);
+  assert.equal(reviewStatus([of('pass', 'agent', CHANGE)], SHA, need1, 'd'.repeat(40)).ok, false);
+  assert.equal(reviewStatus([of('pass', 'agent', null)], SHA, need1, CHANGE).ok, false);
+  assert.equal(reviewStatus([review('pass', 'agent', OTHER)], SHA, need1, CHANGE).ok, false);
+  // A failed review of the change stands at its next commit, until a person passes the change.
+  assert.deepEqual([reviewStatus([of('fail', 'agent', CHANGE)], SHA, need1, CHANGE).blocked, reviewStatus([of('fail', 'agent', CHANGE)], SHA, need1).blocked], [true, false]);
+  assert.equal(reviewStatus([of('fail', 'agent', CHANGE), review('pass', 'human')], SHA, need1, CHANGE).ok, true);
+  // What a person accepted is told the same way.
+  assert.deepEqual([humanAccepted([of('pass', 'human', CHANGE)], SHA, CHANGE), humanAccepted([of('pass', 'human', CHANGE)], SHA), humanAccepted([of('pass', 'human', CHANGE), review('fail', 'human')], SHA, CHANGE)], [true, false, false]);
 });

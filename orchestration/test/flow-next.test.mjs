@@ -201,11 +201,18 @@ test('reviewers: one that gives no verdict is not a failed review, one that prov
   assert.deepEqual([stopOf(unproven), did(unproven), unproven.flow.counts.sent_back], [['person', 'review_not_proven', 'agent_review'], [], []]);
   assert.ok(existsSync(unproven.stop.page) && unproven.stop.notes[0].endsWith('note.md'));
 
-  // The limit of the project is two runs. The person passes the commit; another task is merged meanwhile, so the
-  // rebase gives the change another commit, which has no review: the flow may not start a third reviewer.
+  // Another task is merged meanwhile. The review that did not pass is a review of the change, whatever commit
+  // a rebase would give it: nothing is run, and the answer is the one it was.
   writeFileSync(path.join(repo, '.asdk', 'review.json'), JSON.stringify({ schema_version: 1, max_runs_per_task: 2 }));
   commit(sb, repo, 'chore: a limit on reviewer runs');
-  verifyTask(env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: unproven.flow.head });
+  const rebased = flowNext(env, { taskId: 'DEMO-001', claude });
+  assert.deepEqual([stopOf(rebased), did(rebased), rebased.flow.head === unproven.flow.head, rebased.flow.change_id], [['person', 'review_not_proven', 'agent_review'], [], true, unproven.flow.change_id]);
+
+  // The limit of the project is two runs. The change is changed, so its reviews are asked for anew: the flow
+  // may not start a third reviewer.
+  append(path.join(wt, 'src', 'server.mjs'), '// another note');
+  commit(sb, wt, 'fix: DEMO-001');
+  report(env, repo, wt, sb, 'DEMO-001', ['src/server.mjs']);
   const capped = flowNext(env, { taskId: 'DEMO-001', claude });
   assert.deepEqual([stopOf(capped), did(capped), capped.stop.limit, capped.stop.reviewer_runs], [['person', 'review_limit', 'agent_review'], ['finish reviews'], 2, 2]);
   assert.notEqual(capped.flow.head, unproven.flow.head);

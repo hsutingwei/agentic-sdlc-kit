@@ -13,7 +13,9 @@
 //
 // A report is checked before `wt finish`, and the rebase there gives the change
 // another commit. So a report check counts for a commit when that commit carries
-// the same change (change-id.mjs), not only when it is the same commit.
+// the same change (change-id.mjs), not only when it is the same commit. A review
+// that was recorded with the id of its change counts the same way; the gate does
+// not, it vouches for one commit.
 //
 // flowOf judges; flowStatus reads what flowOf is given.
 
@@ -26,7 +28,7 @@ import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { loadTasks, RISKS } from '../../collector/lib/tasks.mjs';
 import { taskBrief } from '../../governance/gate/brief.mjs';
 import { loadGateConfig } from '../../governance/gate/gate.mjs';
-import { humanAccepted, mergeRule, reviewStatus } from '../../governance/gate/policy.mjs';
+import { humanAccepted, mergeRule, reviewsOf, reviewStatus } from '../../governance/gate/policy.mjs';
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../../governance/gate/risk.mjs';
 import { scopeCheck } from '../../governance/gate/scope.mjs';
 import { loadProfiles } from '../../governance/profiles/profiles.mjs';
@@ -248,7 +250,8 @@ export function flowStatus(env, { taskId }) {
   let effective = task.risk;
   let sha = null; // the commit the stages are judged on
   let sameChange = () => null; // whether another commit carries the change of `sha`; null when it cannot be told
-  let headChange = null; // the id of the change `sha` carries
+  let headChange = null; // the id of the change `sha` carries, in a task that is not merged
+  let change = null; // the same, merged or not: what reviews recorded with the id of their change are counted by
   let gateFails = 0; // times the gate asked for did not pass on `sha`
 
   if (isMerged) {
@@ -260,7 +263,7 @@ export function flowStatus(env, { taskId }) {
     facts.gate.name = by.gate ?? ruleFor(effective)?.gate ?? null;
     // The integration branch as the merge found it is the merge commit's first parent.
     const before = mergeSha ? `${mergeSha}^1` : null;
-    const change = task.merged_change ?? (before ? changeId(root, env, { base: before, head: sha }) : null);
+    change = task.merged_change ?? (before ? changeId(root, env, { base: before, head: sha }) : null);
     sameChange = (other) => (change && before ? ((id) => (id === null ? null : id === change))(changeId(root, env, { base: before, head: other })) : null);
   } else {
     let brief = null;
@@ -292,13 +295,15 @@ export function flowStatus(env, { taskId }) {
       };
       facts.last_refusal = lastRefusal && lastRefusal.sha === sha ? { reason: lastRefusal.reason, ts: lastRefusal.ts } : null;
       facts.gate.name = gates ? (ruleFor(effective)?.gate ?? 'G1') : null;
-      if (brief && commits > 0) facts.scope = { outside: scopeCheck(brief.brief, changed).outside.length, accepted: humanAccepted(verifications, sha) };
-      const change = commits > 0 ? changeId(wt, env, { base, head: sha }) : null;
+      change = commits > 0 ? changeId(wt, env, { base, head: sha }) : null;
       headChange = change;
+      if (brief && commits > 0) facts.scope = { outside: scopeCheck(brief.brief, changed).outside.length, accepted: humanAccepted(verifications, sha, change) };
       sameChange = (other) => (change ? ((id) => (id === null ? null : id === change))(changeId(wt, env, { base, head: other })) : null);
     }
   }
   facts.full = RISKS.indexOf(effective) >= RISKS.indexOf(FULL_FROM);
+  // A reviewer run of this commit, or of the change it carries.
+  const ofChange = (run) => run.sha === sha || (Boolean(change) && run.change_id === change);
   facts.rule = ruleFor(effective);
 
   if (sha) {
@@ -320,11 +325,12 @@ export function flowStatus(env, { taskId }) {
     facts.gate.others = [...new Set(runs.filter((run) => run.gate !== facts.gate.name && run.result === 'pass').map((run) => run.gate))].sort();
 
     if (facts.rule) {
-      const onCommit = verifications.filter((v) => v.check === 'review' && v.sha === sha);
+      const onCommit = reviewsOf(verifications, sha, change);
       const passes = (executor) => onCommit.filter((v) => v.result === 'pass' && v.executor === executor).length;
-      facts.reviews = { ...reviewStatus(verifications, sha, facts.rule.reviews), agent: passes('agent'), human: passes('human'), last_fail: onCommit.findLast((v) => v.result !== 'pass')?.executor ?? null };
+      const lastFail = onCommit.findLast((v) => v.result !== 'pass') ?? null;
+      facts.reviews = { ...reviewStatus(verifications, sha, facts.rule.reviews, change), agent: passes('agent'), human: passes('human'), last_fail: lastFail?.executor ?? null, said: lastFail?.reason ?? null };
     }
-    for (const run of task.review_runs.filter((r) => r.sha === sha)) {
+    for (const run of task.review_runs.filter(ofChange)) {
       if (run.status !== 'done') facts.reviewer_runs.no_verdict++;
       else {
         facts.reviewer_runs.done++;
@@ -350,7 +356,7 @@ export function flowStatus(env, { taskId }) {
     counts: {
       gate_fails: gateFails,
       reviewer_runs: task.review_runs.length,
-      last_review: sha ? (task.review_runs.filter((r) => r.sha === sha).map((r) => ({ status: r.status, decision: r.decision ?? null, proven: r.proven ?? 0, dir: r.dir ?? null })).at(-1) ?? null) : null,
+      last_review: sha ? (task.review_runs.filter(ofChange).map((r) => ({ status: r.status, decision: r.decision ?? null, proven: r.proven ?? 0, dir: r.dir ?? null })).at(-1) ?? null) : null,
       sent_back: task.sent_back.map((b) => ({ reason: b.reason, change: b.change, at: b.ts })),
     },
     ...flowOf(facts),

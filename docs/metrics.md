@@ -60,9 +60,13 @@ written without it.
 - An event from before ids were recorded has none, and its commit stands for
   it. A task that was under way when the kit was updated, or when the way the
   id is made was changed, can have one version counted twice.
-- A review is still recorded on a commit and counts for that commit only: after
-  a rebase the commit is another, and `wt finish` asks again. `asked_person`
-  counts that as one version asked about.
+- A review recorded with the id of its change counts for that change, at
+  whatever commit a rebase gives it; the reviewer agents and the flow's
+  commands of a person record it so
+  ([ADR-0007](adr/0007-risk-and-merge-policy.md), decision 7). One recorded
+  with `task verify` carries no id and counts for its commit only: after a
+  rebase `wt finish` asks again, and `asked_person` counts that as one version
+  asked about.
 - Not told apart: a version that was replaced because the check was wrong and
   not the change. It counts as sent back.
 

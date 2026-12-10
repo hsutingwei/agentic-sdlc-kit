@@ -60,11 +60,21 @@ export function mergeRule(config, risk, verifiers = VERIFIERS_WITHOUT_PROFILE) {
 }
 
 /**
- * Whether the reviews recorded on `sha` satisfy `need`.
+ * The recorded reviews of a commit: those of that commit, and those recorded with the id of
+ * the change it carries (`change`, orchestration/lib/change-id.mjs). A rebase gives a change
+ * another commit, and a review of the change is still a review of it. A review recorded
+ * without the id of its change counts for its commit alone, as every review did before.
+ */
+export function reviewsOf(verifications, sha, change = null) {
+  return verifications.filter((v) => v.check === 'review' && (v.sha === sha || (Boolean(change) && v.change === change)));
+}
+
+/**
+ * Whether the reviews recorded of `sha`, or of the change it carries, satisfy `need`.
  * @returns {{ ok: boolean, missing: string[], short: { agent: number, human: number, any: number }, blocked: boolean, passes: number }}
  */
-export function reviewStatus(verifications, sha, need) {
-  const onCommit = verifications.filter((v) => v.check === 'review' && v.sha === sha);
+export function reviewStatus(verifications, sha, need, change = null) {
+  const onCommit = reviewsOf(verifications, sha, change);
   const passes = onCommit.filter((v) => v.result === 'pass');
   const by = (executor) => passes.filter((v) => v.executor === executor).length;
   const lastFail = onCommit.findLastIndex((v) => v.result !== 'pass');
@@ -81,8 +91,8 @@ export function reviewStatus(verifications, sha, need) {
   return { ok: !blocked && missing.length === 0, missing, short: { agent: shortAgent, human: shortHuman, any: shortAny }, blocked, passes: passes.length };
 }
 
-/** Whether a person accepted `sha`: their latest review of that commit passed. */
-export function humanAccepted(verifications, sha) {
-  const mine = verifications.filter((v) => v.check === 'review' && v.sha === sha && v.executor === 'human');
+/** Whether a person accepted `sha`: their latest review of that commit, or of the change it carries, passed. */
+export function humanAccepted(verifications, sha, change = null) {
+  const mine = reviewsOf(verifications, sha, change).filter((v) => v.executor === 'human');
   return mine.length > 0 && mine.at(-1).result === 'pass';
 }

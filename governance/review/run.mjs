@@ -24,6 +24,7 @@ import { loadTaskRecords, verifyTask } from '../../collector/lib/tasks.mjs';
 import { readBrief, recordedBrief } from '../gate/brief.mjs';
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../gate/risk.mjs';
 import { loadProfiles, resolveRole, selectProfile } from '../profiles/profiles.mjs';
+import { changeId } from '../../orchestration/lib/change-id.mjs';
 import { loadReviewConfig } from './config.mjs';
 import { renderNote } from './note.mjs';
 import { checksAt, writePacket } from './packet.mjs';
@@ -143,7 +144,9 @@ export function reviewPlan(env, { taskId, count }) {
   const role = resolveRole(chosen.profile, 'reviewer', risk);
   const reviewers = count ?? Math.max(1, chosen.profile.verifiers[risk]);
   if (!Number.isInteger(reviewers) || reviewers < 1 || reviewers > MAX_REVIEWERS) throw usageError(`--count must be a whole number from 1 to ${MAX_REVIEWERS}`);
-  return { task, project, integration, repo, sha, base, risk, profile: chosen.name, role, reviewers, config: loadReviewConfig(project.root) };
+  // The id of the change the commit carries: a review is recorded with it, so a rebase does not lose it.
+  const change = changeId(repo, env, { base, head: sha }) ?? undefined;
+  return { task, project, integration, repo, sha, base, change, risk, profile: chosen.name, role, reviewers, config: loadReviewConfig(project.root) };
 }
 
 /**
@@ -171,7 +174,7 @@ export function reviewOnce(env, { dir, repo, sha, base, taskId, checks, language
  */
 export function runReview(env, { taskId, count, claude, prove, now = () => new Date() }) {
   const plan = reviewPlan(env, { taskId, count });
-  const { task, project, repo, sha, base, role, config } = plan;
+  const { task, project, repo, sha, base, change, role, config } = plan;
   const proved = prove ?? config.prove;
   const exe = claude ?? findClaude(env);
   const checks = checksAt(env, { task, sha });
@@ -199,6 +202,7 @@ export function runReview(env, { taskId, count, claude, prove, now = () => new D
             task_id: task.task_id,
             data: {
               sha,
+              change_id: change,
               reviewer: i,
               model: role.model,
               effort: role.effort,
@@ -225,7 +229,7 @@ export function runReview(env, { taskId, count, claude, prove, now = () => new D
     writeFileSync(path.join(dir, 'verdict.json'), `${JSON.stringify({ meta, verdict, proofs, final, usage: answer.usage, loaded: answer.loaded }, null, 2)}\n`);
     writeFileSync(path.join(dir, 'note.md'), renderNote({ verdict, final, proofs, meta, language: config.language }));
     const result = final.decision === 'accept' ? 'pass' : 'fail';
-    verifyTask(env, { taskId: task.task_id, check: 'review', result, executor: 'agent', sha, source: 'orchestrator', now: now() });
+    verifyTask(env, { taskId: task.task_id, check: 'review', result, executor: 'agent', sha, change, source: 'orchestrator', now: now() });
     const howMany = (cls) => final.findings.filter((f) => f.class === cls).length;
     event({
       status: 'done',

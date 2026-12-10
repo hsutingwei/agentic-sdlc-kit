@@ -27,6 +27,7 @@ import { findProject, loadConfig } from '../../collector/lib/registry.mjs';
 import { courseOf } from '../../collector/lib/report.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { loadTasks, RISKS } from '../../collector/lib/tasks.mjs';
+import { changeId } from '../../orchestration/lib/change-id.mjs';
 import { ISSUE_KINDS } from '../../orchestration/lib/report-check.mjs';
 import { changeSize, kindOf } from '../../orchestration/lib/size.mjs';
 import { taskBrief } from '../gate/brief.mjs';
@@ -125,12 +126,15 @@ export function pageModel(env, { taskId, now = new Date() }) {
   const gates = loadGateConfig(root);
   const profile = task.profile ? loadProfiles(root).profiles[task.profile] : undefined;
   const rule = mergeRule(gates, effective, profile?.verifiers[effective]);
-  const reviews = rule ? reviewStatus(task.verifications, head, rule.reviews) : null;
+  // Reviews count for the change, as wt finish counts them: a rebase gives it another commit.
+  const change = changeId(wt, env, { base, head });
+  const ofChange = (run) => run.sha === head || (Boolean(change) && run.change_id === change);
+  const reviews = rule ? reviewStatus(task.verifications, head, rule.reviews, change) : null;
   // What a passing review by a person would still leave owed. It overrules a failed review and
   // counts as one review; it does not stand for a review the rule asks of an agent.
-  const afterPass = rule ? reviewStatus([...task.verifications, { check: 'review', sha: head, result: 'pass', executor: 'human' }], head, rule.reviews).short : null;
+  const afterPass = rule ? reviewStatus([...task.verifications, { check: 'review', sha: head, result: 'pass', executor: 'human' }], head, rule.reviews, change).short : null;
   const scope = brief ? scopeCheck(brief, changed) : null;
-  const accepted = humanAccepted(task.verifications, head);
+  const accepted = humanAccepted(task.verifications, head, change);
 
   // What the kit has on record for this commit.
   const gate = latest(data('gates', project.id, head), head, (s) => s.finished_at)?.value ?? null;
@@ -159,7 +163,7 @@ export function pageModel(env, { taskId, now = new Date() }) {
     return { where, line: kind === 'blob' && Number.isInteger(f.line) && f.line >= 1 && hasLine(f.file, f.line) ? f.line : null };
   };
   const reviewers = [];
-  for (const run of task.review_runs.filter((r) => r.sha === head)) {
+  for (const run of task.review_runs.filter(ofChange)) {
     const file = data(...String(run.dir ?? '').split('/'), 'verdict.json');
     if (run.status !== 'done' || !existsSync(file)) {
       reviewers.push({ reviewer: run.reviewer, model: run.model, status: run.status, problem: run.problem ?? null });
@@ -225,6 +229,7 @@ export function pageModel(env, { taskId, now = new Date() }) {
     generated_at: now.toISOString(),
     task: { id: taskId, title: task.title ?? brief?.title ?? null, type: task.type, project: project.id },
     head,
+    change,
     base,
     integration,
     stops,

@@ -49,6 +49,19 @@ until 1.0 the command line and file formats may still change.
 - Not yet: the commands "approve and merge" and "accept and end", and an
   implementer started by the kit.
 
+### Changed: a review counts for the change it was recorded with
+
+- `wt finish` rebases, so a change that waited for a review while another task
+  was merged got another commit, and its reviews were lost: the person was
+  asked again and the reviewer agents ran again. A review that had failed was
+  lost the same way.
+- A review can now be recorded with the id of the change its commit carries,
+  and then counts for any commit that carries that change. The reviewer agents
+  record it. A review recorded with `asdk task verify` has no id and counts for
+  its commit alone, as before.
+- The gate is unchanged: it runs on the commit that is merged, every time
+  ([ADR-0007](docs/adr/0007-risk-and-merge-policy.md), decision 7).
+
 ### Fixed: a rebased change counted as a new version
 
 - `wt finish` rebases, so a change that waits while other tasks are merged gets

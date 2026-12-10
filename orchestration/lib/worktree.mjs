@@ -335,12 +335,13 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   const verifications = loadTaskRecords(env).get(taskId).verifications;
   const outside = scope?.outside.length ?? 0;
   if (outside > 0) {
-    if (!humanAccepted(verifications, verified)) return refused('scope', { outside_scope: outside });
+    if (!humanAccepted(verifications, verified, change)) return refused('scope', { outside_scope: outside });
     outcome.scope_accepted = true;
   }
   if (rule) {
-    const reviews = reviewStatus(verifications, verified, rule.reviews);
-    // `blocked`: a review of this commit failed. Otherwise a review is still missing.
+    // A review recorded with the id of its change counts for this commit when it carries that change.
+    const reviews = reviewStatus(verifications, verified, rule.reviews, change);
+    // `blocked`: a review of this change failed. Otherwise a review is still missing.
     if (!reviews.ok) return { ...refused('reviews', { blocked: reviews.blocked }), reviews };
   }
 

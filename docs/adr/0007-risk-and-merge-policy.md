@@ -52,6 +52,21 @@ that hard:
    a person clears it: their latest review of that exact commit must pass; an
    agent's review does not. A task without a brief on the integration branch
    has no scope to check, and `wt finish` says so. This is not a setting.
+7. **A review recorded with the id of its change counts for that change**
+   (added 2026-12-10; it changes decision 3 for reviews, not for the gate).
+   `wt finish` rebases, so a change that waits for a person while another task
+   is merged gets another commit, and every review of it was lost: the person
+   was asked again, the reviewer agents ran again, and a review that had failed
+   was gone with the commit it was on. A review now may carry the id of the
+   change its commit carries ([metrics.md](../metrics.md#what-a-version-of-a-change-is)):
+   it counts for the commit it names and for any commit that carries the same
+   change. The reviewer agents and the commands of a person in the flow record
+   it ([ADR-0013](0013-task-flow.md)); `task verify --check review` does not,
+   and such a review counts for its commit alone, as before. A failed review
+   stands the same way, and so does what a person accepted outside the scope.
+   The gate is not changed: it runs on the commit that is merged, every time.
+   What a review of the change does not say is that the change still fits what
+   was merged meanwhile; the gate on the rebased commit is what looks at that.
 
 ## Consequences
 

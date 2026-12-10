@@ -623,3 +623,39 @@ test('a change that waits while the integration branch moves keeps its id: it is
   const row = JSON.parse(runAsdk(sb, ['report', '--json'], { cwd: root }).stdout).rows[0];
   assert.deepEqual([row.asked_person, row.sent_back, row.conflicts], [2, 0, 0]);
 });
+
+test('a review recorded with the id of its change is not lost when the integration branch moves', (t) => {
+  const { sb, root } = setup(t, 'wt-review-change', 'medium');
+  const wt = newWorktree(sb.env, { taskId: 'DEMO-001' });
+  const line = (text) => text + String.fromCharCode(10);
+  commitIn(sb, wt.path, 'src/extra.mjs', line('export const x = 1;'));
+  const other = (n) => commitIn(sb, root, `docs/other-${n}.md`, line('another task'), 'docs: another task');
+  const change = () => eventsOf(sb, 'wt.refused').at(-1).data.change_id;
+
+  // A review recorded without the id of the change is of its commit: the rebase leaves it behind.
+  const a = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(a.reason, 'reviews');
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'agent', sha: a.head_sha });
+  other(1);
+  const b = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual([b.reason, b.head_sha === a.head_sha], ['reviews', false]);
+
+  // A failed review of the change stands at the next commit of that change.
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'fail', executor: 'agent', sha: b.head_sha, change: change() });
+  other(2);
+  const c = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.deepEqual([c.reason, c.reviews.blocked, c.head_sha === b.head_sha], ['reviews', true, false]);
+
+  // A person passes the change; the branch moves once more, and the merge is of a commit nobody reviewed by its hash.
+  verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: c.head_sha, change: change() });
+  other(3);
+  const merged = finishWorktree(sb.env, { taskId: 'DEMO-001' });
+  assert.equal(merged.merged, true, merged.reason);
+  assert.notEqual(merged.head_sha, c.head_sha);
+  assert.equal(merged.gate.summary.result, 'pass', 'the gate ran on the commit that was merged');
+  assert.equal(loadTasks(sb.env).get('DEMO-001').gate_runs.at(-1).sha, merged.head_sha);
+
+  // The id of a change goes with a review, and is an id.
+  assert.throws(() => verifyTask(sb.env, { taskId: 'DEMO-001', check: 'unit', result: 'pass', executor: 'script', change: change() }), /goes with a review/);
+  assert.throws(() => verifyTask(sb.env, { taskId: 'DEMO-001', check: 'review', result: 'pass', executor: 'human', sha: c.head_sha, change: 'abc' }), /40 hex digits/);
+});

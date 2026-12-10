@@ -51,8 +51,10 @@ commit, a checked report would be lost at the first rebase.
    the commit a task is at when the commit it was made on carries the same
    change id. A check whose commit is no longer in the repository cannot be
    compared: the stage is then `unknown`, and is not taken for a missing report.
-   Gate runs and reviews stay per commit, as the merge policy has them
-   ([ADR-0007](0007-risk-and-merge-policy.md)): each vouches for one commit.
+   A gate run stays per commit: it vouches for one commit. A review counts
+   for the change when it was recorded with the id of its change, and for its
+   commit alone when it was not ([ADR-0007](0007-risk-and-merge-policy.md),
+   decision 7).
 
 6. **What `wt finish` does not wait for is said.** Every stage carries `held`.
    The brief, the report check and the acceptance are not held. Where the task

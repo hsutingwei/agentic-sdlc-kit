@@ -67,7 +67,11 @@ findings a run proves.
    these tokens to the task, because sterile runs fire no hooks and write no
    transcript.
 8. **Settings.** `.asdk/review.json` on the main checkout sets the language of
-   the notes (English by default), whether to prove, and the time limits.
+   the notes (English by default), whether to prove, and the time limits. Added
+   2026-12-10: `max_runs_per_task`, the reviewer runs the flow of a task may
+   reach before it stops for a person, and the brief recorded for a task is
+   read where the reviewed commit has none
+   ([ADR-0013](0013-task-flow.md)).
 
 ## Consequences
 

@@ -21,8 +21,33 @@ until 1.0 the command line and file formats may still change.
   lose it.
 - `wt finish` waits for no brief and no checked report. The flow shows them as
   owed from medium risk on, and marks that nothing waits for them yet.
-- Not in this part: running the stages in turn, sending a change back, and the
-  commands "approve and merge" and "accept and end".
+
+### Added: going on with a task (`asdk flow next`, `asdk flow brief`)
+
+- `asdk flow next <ID>` does what a machine can do where the task stands, and
+  reads again: `wt finish` for the gate, the scope and the merge, reviewer
+  agents for reviews that are owed. It says why it stopped, and the exit code
+  says which way: 0 merged (or the task has ended), 1 not ready or sent back
+  to whoever implements, 3 waiting for a person.
+- It waits for the brief and for a checked report from medium risk on.
+  `wt finish` is unchanged.
+- A gate that fails is run once more on the same commit. One that passes then
+  did not send the change back.
+- A gate that fails twice, or a finding a reviewer proved, sends the change
+  back once per task (`flow.sent_back`, with the id of the change). The second
+  time, a person decides. A failed review with nothing proven is for a person.
+- New setting `max_runs_per_task` in `.asdk/review.json` (3): the flow starts
+  no reviewer that would take a task over it. A reviewer that ended without a
+  verdict leaves the review owed and is not started again by the flow.
+- `asdk flow brief <ID> --file <path>` records a brief for a task in the kit's
+  data. Where the integration branch has no brief of the task, the recorded one
+  is read by the scope check of `wt finish`, the report check, the reviewer
+  agent and the reviewer's page. A kept file that was changed after it was
+  recorded is refused.
+- Fixed: two reviewer runs of one commit within one second took the same
+  folder, and the second stopped with an error.
+- Not yet: the commands "approve and merge" and "accept and end", and an
+  implementer started by the kit.
 
 ### Fixed: a rebased change counted as a new version
 

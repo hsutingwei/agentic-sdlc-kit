@@ -29,7 +29,7 @@ import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { loadTasks, RISKS } from '../../collector/lib/tasks.mjs';
 import { ISSUE_KINDS } from '../../orchestration/lib/report-check.mjs';
 import { changeSize, kindOf } from '../../orchestration/lib/size.mjs';
-import { readBrief } from '../gate/brief.mjs';
+import { taskBrief } from '../gate/brief.mjs';
 import { loadGateConfig } from '../gate/gate.mjs';
 import { humanAccepted, mergeRule, reviewStatus } from '../gate/policy.mjs';
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../gate/risk.mjs';
@@ -115,7 +115,7 @@ export function pageModel(env, { taskId, now = new Date() }) {
   let brief = null;
   let briefProblem = null;
   try {
-    brief = readBrief(env, { repo: root, ref: base, taskId })?.brief ?? null;
+    brief = taskBrief(env, { repo: root, ref: base, task })?.brief ?? null;
   } catch (err) {
     briefProblem = err.message;
   }

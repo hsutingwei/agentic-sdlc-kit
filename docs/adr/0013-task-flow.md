@@ -1,7 +1,8 @@
 # ADR-0013: Read a task as one flow of stages
 
-- **Status:** Accepted for the first of four parts (reading the flow). The
-  parts that run stages and stop for a person are planned and not decided here.
+- **Status:** Accepted for the first two of four parts: reading the flow
+  (decisions 1 to 8) and going on with it (9 to 14). The two commands of a
+  person and an implementer started by the kit are planned and not decided here.
 - **Date:** 2026-12-10
 
 ## Context
@@ -65,9 +66,50 @@ commit, a checked report would be lost at the first rebase.
    `failed` at any risk.
 
 8. **Who can go on is part of the answer**: the kit (a command it can run),
-   whoever implements, or a person, with the command where there is one. After
-   a failed review by an agent that is a person: the kit does not send a change
-   back on its own in this part.
+   whoever implements, or a person, with the command where there is one.
+
+9. **`asdk flow next <ID>` goes on as far as a machine can.** It reads where
+   the task stands, does the one thing the kit can do there, and reads again:
+   `wt finish` for the gate, the scope and the merge, a reviewer agent for a
+   review that is owed. Every result is recorded by the command that made it.
+   It stops in one of four ways, and the exit code says which: merged or ended
+   (0), not ready or sent back to whoever implements (1), waiting for a person
+   (3). Waiting for a person is not a failure.
+
+10. **`flow next` waits for the brief and the checked report**, from medium
+    risk on. `wt finish` is unchanged, so a project that does not use the flow
+    merges as before.
+
+11. **One change is sent back by the flow, per task.** A gate that fails is run
+    once more on the same commit; one that passes then wavered, and nothing is
+    sent back. A gate that fails twice, or a finding a reviewer proved, sends
+    the change back, and that is recorded with the id of the change
+    (`flow.sent_back`). Asked again about the same change, the flow gives the
+    same answer and records nothing. The next time it would send a change of
+    that task back, it stops for a person. A failed review with no proven
+    finding is for a person from the start.
+
+12. **Reviewer agents have a limit, and no verdict is not a failed review.**
+    The flow starts as many reviewers as are still owed, and none when that
+    would take the task over `max_runs_per_task` (`.asdk/review.json`, 3 when
+    not set; runs started by hand count). The number 3 has no measurement
+    behind it. A reviewer that ended without a verdict (a timeout, a tool it
+    was not allowed, an answer that is no verdict) leaves the review owed; the
+    flow does not start another by itself and stops for a person.
+
+13. **A brief can be recorded for a task without a commit on the integration
+    branch.** `asdk flow brief <ID> --file <path>` keeps the text in the kit's
+    data, outside the repository, and the event keeps its hash. The brief of
+    the integration branch comes first when there is one; without one, the
+    recorded brief is what the scope check of `wt finish`, the report check,
+    the reviewer agent and the page read. A kept file that is no longer what
+    was recorded is refused. Recording again is allowed and every record is in
+    the events; the flow says how many there are.
+
+14. **Not decided by the company's list as it stands.** It asks that a finding
+    of blocking level always stops for a person. Here a proven one goes back
+    once without a person, because the proof is a failing test and the time
+    saved is a person's; everything after that one waits for a person.
 
 ## Alternatives considered
 
@@ -77,9 +119,18 @@ commit, a checked report would be lost at the first rebase.
 - **Report checks told by commit**, as the reviewer's page reads them. Simpler,
   and wrong after every rebase, which is where a task that waited for a review
   always is.
-- **Hold the brief and the report in `wt finish` now.** It would change what
-  merges in every project that uses the kit, before the part that runs the flow
-  is there to say why it stopped. They are shown as owed first.
+- **Hold the brief and the report in `wt finish`.** It would change what
+  merges in every project that uses the kit. `flow next` waits for them, and
+  `wt finish` stays what it was.
+- **Require the brief on the integration branch**, as before. A brief then
+  needs a merge of its own before the task starts, which is the cost a project
+  that tried it named first. The recorded brief gives up that the brief went
+  through a merge; that it cannot be reached from the task branch stays.
+- **Send back every time**, until the gate passes. An agent that cannot mend a
+  change would go round with nobody looking; one automatic turn is the most
+  that costs no attention.
+- **A limit counted per commit.** A rebase gives a change another commit, so a
+  task that waits while others merge would start reviewers without end.
 - **One state for "not there"** in place of `owed`, `missed` and `unknown`. A
   task that was merged without a report and a task whose records are too old to
   say are different things to a person who reads them.
@@ -88,14 +139,17 @@ commit, a checked report would be lost at the first rebase.
 
 - One command says where a task stands and what the next command is. The
   commands that do the work are the ones there were.
-- The flow can say a stage is owed that nothing waits for. That is the gap the
-  next part closes; until then the output marks it.
+- `flow status` can say a stage is owed that `wt finish` does not wait for;
+  the output marks it. `flow next` does wait for it.
+- Whoever can run the kit's commands can record a brief, as they can record a
+  review "by a person": a guard rail, not a sandbox. The records show it.
+- `flow next` starts reviewer agents, which costs quota; the limit bounds it
+  per task and not per day.
 - A task with no worktree has no commit to read: its stages are `unknown`.
 - For a task that is merged, the reviews are counted against the policy as it
   is now. A policy that was changed since shows as `unknown`, not as a fault.
 - A branch that was merged by hand, without `wt finish`, is not told apart from
   a branch with no commits.
-- Not here: running the stages in turn (`asdk flow next`), sending a change
-  back after a proven finding, a limit on reviewer runs, the two commands
-  "approve and merge" and "accept and end", and an implementer started by the
-  kit.
+- Not here: the two commands "approve and merge" and "accept and end", and an
+  implementer started by the kit. Until then "sent back" is an answer of the
+  command; whoever called it hands the findings on.

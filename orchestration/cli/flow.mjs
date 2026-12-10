@@ -1,13 +1,33 @@
 // asdk flow status <ID> [--json]
+// asdk flow next <ID> [--claude <path>] [--json]
+// asdk flow brief <ID> --file <path>
 //
-// Where a task stands in its flow: every stage, whether it passed, and by what
-// the kit knows that. Reads only; exit 0 whatever the stages say.
+// status: where a task stands in its flow: every stage, whether it passed, and by
+// what the kit knows that. Reads only; exit 0 whatever the stages say.
+//
+// next: goes on as far as a machine can and says why it stopped. Exit 0 when the
+// change is merged (or the task has ended), 1 when the change is not ready or goes
+// back to whoever implements, 3 when it waits for a person.
+//
+// brief: records a brief for a task in the kit's data, for a task whose brief is
+// not on the integration branch.
 
-import { parse } from '../../core/cli.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { parse, requireOption } from '../../core/cli.mjs';
 import { usageError } from '../../core/errors.mjs';
+import { findClaude } from '../../adapters/claude-code/sterile.mjs';
+import { recordBrief } from '../../governance/gate/brief.mjs';
 import { flowStatus } from '../lib/flow.mjs';
+import { flowNext } from '../lib/flow-next.mjs';
 
-const USAGE = 'asdk flow status <ID> [--json]';
+const STATUS = 'asdk flow status <ID> [--json]';
+const NEXT = 'asdk flow next <ID> [--claude <path>] [--json]';
+const BRIEF = 'asdk flow brief <ID> --file <path>';
+const USAGE = `${STATUS} | ${NEXT} | ${BRIEF}`;
+
+/** Exit codes of `flow next`: waiting for a person is neither done nor a failure. */
+export const EXIT = { merged: 0, ended: 0, implementer: 1, person: 3 };
 
 const LABEL = {
   brief: 'brief',
@@ -47,7 +67,7 @@ function because(stage, flow) {
     case 'low_risk':
       return 'not asked of a low-risk task';
     case 'no_brief':
-      return merged ? 'merged with no brief on the integration branch' : `no brief on ${flow.integration} (${e.file})`;
+      return merged ? 'merged with no brief' : `no brief on ${flow.integration} (${e.file}), and none recorded for the task`;
     case 'brief_invalid':
       return e.problem;
     case 'not_on_record':
@@ -122,7 +142,8 @@ function passedBy(stage, flow) {
   const e = stage.evidence;
   switch (stage.id) {
     case 'brief':
-      return e.read_at_merge ? 'read from the integration branch at the merge' : `${e.file}, ${n(e.criteria, 'acceptance criterion', 'acceptance criteria')}`;
+      if (e.read_at_merge) return 'read at the merge';
+      return `${e.recorded ? `recorded for the task${e.recorded > 1 ? ` (${e.recorded} times, the last one counts)` : ''}` : e.file}, ${n(e.criteria, 'acceptance criterion', 'acceptance criteria')}`;
     case 'implementation':
       return e.commits === undefined ? `commit ${short(e.commit)}` : `${n(e.commits, 'commit')}, ${n(e.files, 'file')}, at ${short(e.commit)}${e.behind ? `; ${n(e.behind, 'commit')} behind ${flow.integration}` : ''}`;
     case 'report':
@@ -144,7 +165,8 @@ function passedBy(stage, flow) {
   }
 }
 
-export function renderFlow(flow) {
+/** The task and its stages, one line each. */
+export function renderStages(flow) {
   const lines = [];
   lines.push([flow.task_id, flow.project, flow.title].filter(Boolean).join('  '));
   const risk = flow.risk.effective === flow.risk.declared ? `risk ${flow.risk.declared}` : `risk ${flow.risk.declared}, ${flow.risk.effective} by the files it changes`;
@@ -159,6 +181,11 @@ export function renderFlow(flow) {
     const loose = open && LOOSE.includes(stage.id) ? '  [wt finish does not wait for this]' : '';
     lines.push(`${stage.id === flow.at ? '>' : ' '} ${i + 1} ${LABEL[stage.id].padEnd(width)}  ${STATE[stage.state].padEnd(stateWidth)}  ${text}${loose}`.trimEnd());
   });
+  return lines;
+}
+
+export function renderFlow(flow) {
+  const lines = renderStages(flow);
   lines.push('');
   const at = flow.stages.find((stage) => stage.id === flow.at);
   if (flow.ended) lines.push(`the task has ended: ${flow.ended.outcome}`);
@@ -172,13 +199,78 @@ export function renderFlow(flow) {
   return lines;
 }
 
-export async function runFlow(argv, { env, out }) {
+const DID = { finish: 'ran wt finish', review: 'ran reviewer agents' };
+
+/** Why `flow next` stopped, for a person. */
+export function renderStop(result) {
+  const { stop, flow } = result;
+  const at = flow.stages.find((stage) => stage.id === stop.stage);
+  const lines = [];
+  // What the stage itself says, but for the stops that are a decision of the flow.
+  const why = () => {
+    switch (stop.reason) {
+      case 'gate':
+        return `gate ${at.evidence.gate} failed twice on this commit`;
+      case 'finding':
+        return 'a reviewer agent proved a finding that has to be acted on';
+      case 'sent_back_before':
+        return `${stop.would_send_back === 'gate' ? 'the gate failed twice on this commit' : 'a reviewer agent proved a finding'}, and the flow has sent a change of this task back before: a person decides`;
+      case 'review_not_proven':
+        return 'a reviewer agent did not pass the commit and proved no finding: a person reads it and decides';
+      case 'review_limit':
+        return `the task has had ${n(stop.reviewer_runs, 'reviewer run')}, and the limit is ${stop.limit} (max_runs_per_task in .asdk/review.json)`;
+      case 'reviewer_no_verdict':
+        return 'the last reviewer run ended without a verdict; it is not started again by itself (asdk review run starts one)';
+      default:
+        return at ? because(at, flow) : stop.reason;
+    }
+  };
+  if (stop.kind === 'merged') lines.push(`merged into ${flow.integration}. A person accepts the result and ends the task:`);
+  else if (stop.kind === 'ended') lines.push(`the task has ended: ${stop.reason}`);
+  else if (stop.kind === 'person') lines.push(`waits for a person at ${LABEL[stop.stage]}: ${why()}`);
+  else if (stop.sent_back) lines.push(`sent back to whoever implements${stop.already ? ' (as before: the change has not changed since)' : ''}: ${why()}`);
+  else lines.push(`not ready at ${LABEL[stop.stage]}: ${why()}`);
+  if (stop.command && !['gate', 'finding'].includes(stop.reason)) lines.push(`  ${stop.command}`);
+  for (const note of stop.notes ?? []) lines.push(`  what the reviewer found: ${note}`);
+  if (stop.page) lines.push(`  a page for the reviewer: ${stop.page}`);
+  return lines;
+}
+
+export async function runFlow(argv, { env, cwd, out }) {
   const [sub, ...rest] = argv;
-  if (sub !== 'status') throw usageError(`usage: ${USAGE}`);
-  const { values, positionals } = parse(rest, { json: { type: 'boolean' } }, { positionals: 1, usage: USAGE });
-  if (positionals.length !== 1) throw usageError(`usage: ${USAGE}`);
-  const flow = flowStatus(env, { taskId: positionals[0] });
-  if (values.json) out(JSON.stringify(flow));
-  else for (const line of renderFlow(flow)) out(line);
-  return 0;
+  if (sub === 'status') {
+    const { values, positionals } = parse(rest, { json: { type: 'boolean' } }, { positionals: 1, usage: STATUS });
+    if (positionals.length !== 1) throw usageError(`usage: ${STATUS}`);
+    const flow = flowStatus(env, { taskId: positionals[0] });
+    if (values.json) out(JSON.stringify(flow));
+    else for (const line of renderFlow(flow)) out(line);
+    return 0;
+  }
+  if (sub === 'next') {
+    const { values, positionals } = parse(rest, { claude: { type: 'string' }, json: { type: 'boolean' } }, { positionals: 1, usage: NEXT });
+    if (positionals.length !== 1) throw usageError(`usage: ${NEXT}`);
+    const result = flowNext(env, { taskId: positionals[0], claude: findClaude(env, values.claude) });
+    if (values.json) out(JSON.stringify(result));
+    else {
+      for (const step of result.steps) out(`${DID[step.did]}: ${step.result}`);
+      if (result.steps.length) out('');
+      // The mark is where this command stopped: it waits for the brief and the report, which wt finish does not.
+      for (const line of renderStages({ ...result.flow, at: result.stop.stage ?? result.flow.at })) out(line);
+      out('');
+      for (const line of renderStop(result)) out(line);
+    }
+    return EXIT[result.stop.kind];
+  }
+  if (sub === 'brief') {
+    const { values, positionals } = parse(rest, { file: { type: 'string' } }, { positionals: 1, usage: BRIEF });
+    if (positionals.length !== 1) throw usageError(`usage: ${BRIEF}`);
+    const file = path.resolve(cwd, requireOption(values, 'file', BRIEF));
+    if (!existsSync(file)) throw usageError(`${values.file} does not exist`);
+    const recorded = recordBrief(env, { taskId: positionals[0], text: readFileSync(file, 'utf8') });
+    out(`recorded the brief of ${positionals[0]}: ${n(recorded.brief.acceptance_criteria.length, 'acceptance criterion', 'acceptance criteria')}, ${n(recorded.brief.scope.allowed_paths.length, 'allowed path')} (${recorded.sha256.slice(0, 12)})`);
+    if (recorded.records > 1) out(`this is record ${recorded.records} for the task; the last one counts, and every record is in the events`);
+    out('The brief of the integration branch comes first when it has one.');
+    return 0;
+  }
+  throw usageError(`usage: ${USAGE}`);
 }

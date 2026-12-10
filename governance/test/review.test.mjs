@@ -235,13 +235,15 @@ test('verdicts, proofs and settings are checked strictly', (t) => {
 
   const sb = createSandbox(t, 'review-config');
   const top = sb.join('專案');
-  assert.deepEqual(loadReviewConfig(top), { language: 'en', prove: true, proof_timeout_s: 60, reviewer_timeout_minutes: 10 });
+  assert.deepEqual(loadReviewConfig(top), { language: 'en', prove: true, proof_timeout_s: 60, reviewer_timeout_minutes: 10, max_runs_per_task: 3 });
   const write = (o) => {
     mkdirSync(path.join(top, '.asdk'), { recursive: true });
     writeFileSync(path.join(top, '.asdk', 'review.json'), JSON.stringify(o));
   };
   write({ schema_version: 1, language: 'zh-TW', prove: false });
-  assert.deepEqual(loadReviewConfig(top), { language: 'zh-TW', prove: false, proof_timeout_s: 60, reviewer_timeout_minutes: 10 });
+  assert.deepEqual(loadReviewConfig(top), { language: 'zh-TW', prove: false, proof_timeout_s: 60, reviewer_timeout_minutes: 10, max_runs_per_task: 3 });
+  write({ schema_version: 1, max_runs_per_task: 0 });
+  assert.throws(() => loadReviewConfig(top), /max_runs_per_task must be a whole number from 1 to 20/);
   write({ schema_version: 1, colour: 'red' });
   assert.throws(() => loadReviewConfig(top), /unknown setting "colour"/);
   write({ schema_version: 1, language: 'not a tag' });

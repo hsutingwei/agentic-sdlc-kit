@@ -187,14 +187,17 @@ test('a task with no worktree, and one that was given up: the flow says what it 
   // Nothing that holds a task can be read, so it stands at what is owed: the brief.
   assert.deepEqual([bare.at, bare.worktree, bare.head, stage(bare, 'brief').reason, stage(bare, 'gate').reason], ['brief', 'none', null, 'no_brief', 'worktree_none']);
   const text = runAsdk(sb, ['flow', 'status', 'DEMO-002']).stdout;
-  assert.ok(text.includes('no brief on dev (briefs/DEMO-002.json)  [wt finish does not wait for this]') && text.includes('the task has no worktree, so there is no commit to read'));
+  assert.ok(text.includes('no brief on dev (briefs/DEMO-002.json), and none recorded for the task  [wt finish does not wait for this]') && text.includes('the task has no worktree, so there is no commit to read'));
 
   endTask(sb.env, { taskId: 'DEMO-002', outcome: 'abandoned' });
   const gone = flowStatus(sb.env, { taskId: 'DEMO-002' });
   assert.deepEqual([gone.at, stage(gone, 'acceptance').state, stage(gone, 'acceptance').reason], [null, 'not_required', 'abandoned']);
 
   assert.equal(runAsdk(sb, ['flow', 'status', 'DEMO-404']).status, 2);
-  assert.equal(runAsdk(sb, ['flow', 'next', 'DEMO-002']).status, 2);
+  // A task that has ended has nothing to go on with, and that is not an error.
+  const over = runAsdk(sb, ['flow', 'next', 'DEMO-002']);
+  assert.deepEqual([over.status, over.stdout.includes('the task has ended: abandoned')], [0, true]);
+  assert.equal(runAsdk(sb, ['flow', 'onward', 'DEMO-002']).status, 2);
 });
 
 // What flowStatus reads, as flowOf takes it: a medium-risk task in its worktree with everything passed and one review by anyone asked for.

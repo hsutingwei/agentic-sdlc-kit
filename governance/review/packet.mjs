@@ -20,7 +20,7 @@ const PACKET_NOTE = 'whole line in the repository';
 /** The task brief as it is in `sha`; the brief is the reviewer's definition of done. */
 export function briefAt(env, { repo, sha, taskId }) {
   const found = readBrief(env, { repo, ref: sha, taskId });
-  if (!found) throw ruleError(`${briefPath(taskId)} is not in the reviewed commit; the reviewer needs the brief and its acceptance criteria`);
+  if (!found) throw ruleError(`${briefPath(taskId)} is not in the reviewed commit, and no brief is recorded for the task; the reviewer needs the brief and its acceptance criteria`);
   return found;
 }
 
@@ -51,10 +51,11 @@ export function checksAt(env, { task, sha }) {
  * Writes the packet for one reviewer run into `dir` (created; must not exist yet).
  * @returns {{ dir: string, files: string[], changed: string[], brief: object, scope: object }}
  */
-export function writePacket(env, { dir, repo, sha, base, taskId, checks = { gates: [], recorded: [], scenarios: [] }, language }) {
+export function writePacket(env, { dir, repo, sha, base, taskId, checks = { gates: [], recorded: [], scenarios: [] }, language, brief: given = null }) {
   if (existsSync(dir)) throw ruleError(`${dir} already exists`);
   mkdirSync(path.join(dir, 'files'), { recursive: true });
-  const { text: briefText, brief } = briefAt(env, { repo, sha, taskId });
+  // `given`: the brief recorded for the task, for a commit that has none of its own.
+  const { text: briefText, brief } = given ?? briefAt(env, { repo, sha, taskId });
   const mergeBase = git(['merge-base', base, sha], { cwd: repo, env });
   const diff = git(['diff', '--stat', '--patch', '--no-renames', mergeBase, sha], { cwd: repo, env });
   const changed = git(['diff', '--name-only', '--no-renames', '-z', mergeBase, sha], { cwd: repo, env }).split('\0').filter(Boolean);

@@ -24,7 +24,7 @@ import { integrationBranch } from '../../core/project.mjs';
 import { findProject, loadConfig } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { loadTasks, RISKS } from '../../collector/lib/tasks.mjs';
-import { readBrief } from '../../governance/gate/brief.mjs';
+import { taskBrief } from '../../governance/gate/brief.mjs';
 import { loadGateConfig } from '../../governance/gate/gate.mjs';
 import { humanAccepted, mergeRule, reviewStatus } from '../../governance/gate/policy.mjs';
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../../governance/gate/risk.mjs';
@@ -121,8 +121,9 @@ export function flowOf(f) {
     acceptance();
   } else {
     if (f.brief?.problem) add('brief', 'failed', 'brief_invalid', { problem: f.brief.problem }, 'person');
+    else if (f.brief?.there && f.brief.from === 'record') add('brief', 'passed', null, { recorded: f.brief.records, criteria: f.brief.criteria });
     else if (f.brief?.there) add('brief', 'passed', null, { file: f.brief.file, criteria: f.brief.criteria });
-    else if (f.full) add('brief', 'owed', 'no_brief', { file: f.brief?.file ?? null }, 'person');
+    else if (f.full) add('brief', 'owed', 'no_brief', { file: f.brief?.file ?? null }, 'person', `asdk flow brief ${id} --file <the brief>`);
     else add('brief', 'not_required', 'low_risk');
 
     if (f.worktree !== 'there') {
@@ -247,6 +248,8 @@ export function flowStatus(env, { taskId }) {
   let effective = task.risk;
   let sha = null; // the commit the stages are judged on
   let sameChange = () => null; // whether another commit carries the change of `sha`; null when it cannot be told
+  let headChange = null; // the id of the change `sha` carries
+  let gateFails = 0; // times the gate asked for did not pass on `sha`
 
   if (isMerged) {
     const by = task.merged_by ?? { merge_sha: marker?.merged?.merge_sha ?? null, gate: null, risk: null, scope_checked: null, outside_scope: null };
@@ -261,10 +264,11 @@ export function flowStatus(env, { taskId }) {
     sameChange = (other) => (change && before ? ((id) => (id === null ? null : id === change))(changeId(root, env, { base: before, head: other })) : null);
   } else {
     let brief = null;
-    facts.brief = { there: false, problem: null, file: `briefs/${taskId}.json`, criteria: 0 };
+    facts.brief = { there: false, problem: null, file: `briefs/${taskId}.json`, criteria: 0, from: null };
     try {
-      brief = readBrief(env, { repo: root, ref: base, taskId });
-      if (brief) Object.assign(facts.brief, { there: true, criteria: brief.brief.acceptance_criteria.length });
+      // The integration branch's brief, and without one the brief recorded for the task.
+      brief = taskBrief(env, { repo: root, ref: base, task });
+      if (brief) Object.assign(facts.brief, { there: true, criteria: brief.brief.acceptance_criteria.length, from: brief.from, ...(brief.from === 'record' ? { records: brief.records } : {}) });
     } catch (err) {
       facts.brief.problem = err.message;
     }
@@ -290,6 +294,7 @@ export function flowStatus(env, { taskId }) {
       facts.gate.name = gates ? (ruleFor(effective)?.gate ?? 'G1') : null;
       if (brief && commits > 0) facts.scope = { outside: scopeCheck(brief.brief, changed).outside.length, accepted: humanAccepted(verifications, sha) };
       const change = commits > 0 ? changeId(wt, env, { base, head: sha }) : null;
+      headChange = change;
       sameChange = (other) => (change ? ((id) => (id === null ? null : id === change))(changeId(wt, env, { base, head: other })) : null);
     }
   }
@@ -310,6 +315,7 @@ export function flowStatus(env, { taskId }) {
     const runs = task.gate_runs.filter((run) => run.sha === sha);
     const named = facts.gate.name ? runs.filter((run) => run.gate === facts.gate.name) : runs;
     facts.gate.last = named.at(-1) ?? null;
+    gateFails = named.filter((run) => run.result !== 'pass').length;
     facts.gate.failed_before = named.length > 1 && named.at(-1).result === 'pass' && named.slice(0, -1).some((run) => run.result !== 'pass');
     facts.gate.others = [...new Set(runs.filter((run) => run.gate !== facts.gate.name && run.result === 'pass').map((run) => run.gate))].sort();
 
@@ -339,6 +345,14 @@ export function flowStatus(env, { taskId }) {
     merged: isMerged,
     ended: facts.ended,
     worktree: facts.worktree,
+    // What `asdk flow next` decides by.
+    change_id: headChange,
+    counts: {
+      gate_fails: gateFails,
+      reviewer_runs: task.review_runs.length,
+      last_review: sha ? (task.review_runs.filter((r) => r.sha === sha).map((r) => ({ status: r.status, decision: r.decision ?? null, proven: r.proven ?? 0, dir: r.dir ?? null })).at(-1) ?? null) : null,
+      sent_back: task.sent_back.map((b) => ({ reason: b.reason, change: b.change, at: b.ts })),
+    },
     ...flowOf(facts),
   };
 }

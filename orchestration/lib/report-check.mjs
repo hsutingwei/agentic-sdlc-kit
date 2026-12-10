@@ -29,7 +29,7 @@ import { findProject, loadConfig } from '../../collector/lib/registry.mjs';
 import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
 import { loadTaskRecords } from '../../collector/lib/tasks.mjs';
-import { readBrief } from '../../governance/gate/brief.mjs';
+import { taskBrief } from '../../governance/gate/brief.mjs';
 import { changedPaths } from '../../governance/gate/risk.mjs';
 import { findReport } from './report-text.mjs';
 
@@ -223,8 +223,8 @@ export function checkTaskReport(env, { taskId, text, record = true, now }) {
   const result = checkReport({
     taskId,
     report,
-    // The brief as the integration branch has it, like the scope check: a branch cannot change its own.
-    brief: readBrief(env, { repo: project.root, ref: base, taskId }),
+    // The brief as the integration branch has it, or as it was recorded for the task, like the scope check: a branch cannot change its own.
+    brief: taskBrief(env, { repo: project.root, ref: base, task }),
     head,
     changed: changedPaths(marker.path, env, { base, head }),
     results: recordedResults(env, { projectId: project.id, sha: head, verifications: task.verifications }),

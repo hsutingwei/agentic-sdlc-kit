@@ -21,6 +21,7 @@ import { readWorktreeMarker } from '../../collector/lib/state.mjs';
 import { recordSnapshot } from '../../collector/lib/quota.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
 import { loadTaskRecords, verifyTask } from '../../collector/lib/tasks.mjs';
+import { readBrief, recordedBrief } from '../gate/brief.mjs';
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../gate/risk.mjs';
 import { loadProfiles, resolveRole, selectProfile } from '../profiles/profiles.mjs';
 import { loadReviewConfig } from './config.mjs';
@@ -151,9 +152,9 @@ export function reviewPlan(env, { taskId, count }) {
  * @returns {{ status: 'done' | 'failed' | 'invalid', problem?: string, answer: object, packet: object,
  *             verdict?: object, proofs?: object[], final?: object }}
  */
-export function reviewOnce(env, { dir, repo, sha, base, taskId, checks, language, claude, model, effort, prove, proofTimeoutS = 60, timeoutMs }) {
+export function reviewOnce(env, { dir, repo, sha, base, taskId, checks, language, claude, model, effort, prove, proofTimeoutS = 60, timeoutMs, brief = null }) {
   mkdirSync(dir, { recursive: true });
-  const packet = writePacket(env, { dir: path.join(dir, 'packet'), repo, sha, base, taskId, checks, language });
+  const packet = writePacket(env, { dir: path.join(dir, 'packet'), repo, sha, base, taskId, checks, language, brief });
   const answer = runSterile({ claude, cwd: packet.dir, prompt: PROMPT, model, effort, env, timeoutMs });
   writeFileSync(path.join(dir, 'answer.txt'), answer.text ?? '');
   if (!answer.ok) return { status: 'failed', problem: answer.problem, answer, packet };
@@ -174,6 +175,8 @@ export function runReview(env, { taskId, count, claude, prove, now = () => new D
   const proved = prove ?? config.prove;
   const exe = claude ?? findClaude(env);
   const checks = checksAt(env, { task, sha });
+  // The brief of the reviewed commit, and for a commit that has none, the one recorded for the task.
+  const brief = readBrief(env, { repo, ref: sha, taskId: task.task_id }) ?? recordedBrief(env, task);
   const runs = [];
   for (let i = 1; i <= plan.reviewers; i++) {
     // The time in the name is to the second: a run of the same commit within that second gets a name of its own.
@@ -181,7 +184,7 @@ export function runReview(env, { taskId, count, claude, prove, now = () => new D
     let rel = named;
     for (let n = 2; existsSync(dataPath(env, rel)); n++) rel = `${named}-${n}`;
     const dir = dataPath(env, rel);
-    const once = reviewOnce(env, { dir, repo, sha, base, taskId: task.task_id, checks, language: config.language, claude: exe, model: role.model, effort: role.effort, prove: proved, proofTimeoutS: config.proof_timeout_s, timeoutMs: config.reviewer_timeout_minutes * 60000 });
+    const once = reviewOnce(env, { dir, repo, sha, base, taskId: task.task_id, checks, language: config.language, claude: exe, model: role.model, effort: role.effort, prove: proved, proofTimeoutS: config.proof_timeout_s, timeoutMs: config.reviewer_timeout_minutes * 60000, brief });
     const { answer } = once;
     if (answer.windows?.length) recordSnapshot(env, { windows: answer.windows, source: 'stream-json', now: now() });
     const meta = { task_id: task.task_id, title: task.title, sha, reviewer: i, model: role.model, effort: role.effort, risk: plan.risk, profile: plan.profile };

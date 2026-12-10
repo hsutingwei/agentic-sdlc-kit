@@ -30,7 +30,7 @@ import { findProject, loadConfig, worktreeRoot } from '../../collector/lib/regis
 import { listWorktreeMarkers, readWorktreeMarker, removeWorktreeMarker, writeWorktreeMarker } from '../../collector/lib/state.mjs';
 import { appendEvent, makeEvent } from '../../collector/lib/store.mjs';
 import { loadTaskRecords } from '../../collector/lib/tasks.mjs';
-import { readBrief } from '../../governance/gate/brief.mjs';
+import { taskBrief } from '../../governance/gate/brief.mjs';
 import { loadGateConfig, runGate } from '../../governance/gate/gate.mjs';
 import { humanAccepted, mergeRule, reviewStatus } from '../../governance/gate/policy.mjs';
 import { changedPaths, higherRisk, loadRiskPaths, pathMinimum } from '../../governance/gate/risk.mjs';
@@ -263,7 +263,8 @@ export function newWorktree(env, { taskId, slug, now }) {
  * on the integration branch: a branch cannot loosen the rules it is judged by. The
  * task's brief is read from the integration branch for the same reason: every changed
  * file must be inside its scope, or a person must have accepted that exact commit.
- * A task without a brief there has no scope to check (`scope: null`).
+ * A task without a brief there is judged by the brief recorded for it (`asdk flow brief`);
+ * one with neither has no scope to check (`scope: null`).
  *
  * After the merge the worktree and the branch are removed when that loses nothing
  * (`cleanup`); a task that is merged already is not gated again (`already`), whether
@@ -318,11 +319,12 @@ export function finishWorktree(env, { taskId, gate: requested, now, remove, drop
   }
   const gate = rule?.gate ?? requested ?? 'G1';
   // The scope of the brief as the integration branch has it: a branch cannot widen its own.
-  const brief = readBrief(env, { repo: root, ref: base, taskId });
+  // Without one there, the brief recorded for the task: its text is in the kit's data, where no branch reaches it.
+  const brief = taskBrief(env, { repo: root, ref: base, task: record });
   const scope = brief ? scopeCheck(brief.brief, changed) : null;
 
   const run = runGate(env, { gate, cwd: wtPath, taskId, record: true, rulesFrom: root, now: now ? () => now : undefined });
-  const outcome = { gate: run, risk: run.summary.risk, rule, profile: task.profile ?? null, head_sha: verified, scope };
+  const outcome = { gate: run, risk: run.summary.risk, rule, profile: task.profile ?? null, head_sha: verified, scope, brief_from: brief?.from ?? null };
   // Why a commit was not merged is on record each time: how often a change was sent back,
   // and how often and how long a person was waited for, are counted from these.
   const refused = (reason, more = {}) => {

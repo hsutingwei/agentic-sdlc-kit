@@ -73,7 +73,7 @@ export async function runWt(argv, { env, out }) {
     const { scope } = result;
     if (result.reason === 'scope') {
       const sha = result.head_sha;
-      out(`not merged: ${scope.outside.length} changed file(s) are outside the scope of ${briefPath(id)}:`);
+      out(`not merged: ${scope.outside.length} changed file(s) are outside the scope of ${result.brief_from === 'record' ? 'the brief recorded for the task' : briefPath(id)}:`);
       for (const o of scope.outside) out(`  ${o.path}  ${o.reason === 'forbidden' ? `forbidden by ${o.glob}` : 'not in the allowed paths'}`);
       out('Bring the branch back inside the scope (a new commit needs new reviews), or a human may accept this commit with a passing review:');
       out(`  asdk task verify ${id} --check review --result pass --executor human --sha ${sha}`);
@@ -93,7 +93,7 @@ export async function runWt(argv, { env, out }) {
       await sayPage(env, id, out);
       return 1;
     }
-    if (!scope) out(`scope not checked: the integration branch has no ${briefPath(id)}`);
+    if (!scope) out(`scope not checked: the integration branch has no ${briefPath(id)}, and no brief is recorded for the task`);
     else if (result.scope_accepted) out(`${scope.outside.length} changed file(s) outside the brief's scope were accepted by a human review: ${scope.outside.map((o) => o.path).join(', ')}`);
     out(`merged ${result.head_sha.slice(0, 12)} as ${result.merge_sha.slice(0, 12)}${result.cleanup.state === 'removed' ? '; worktree and branch removed' : ''}`);
     sayCleanup(result, out);

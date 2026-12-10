@@ -20,6 +20,7 @@ const COMMANDS = {
   report: { load: () => import('../collector/cli/report.mjs'), fn: 'runReport', help: 'write tasks.csv and summary.md' },
   usage: { load: () => import('../collector/cli/usage.mjs'), fn: 'runUsage', help: 'token usage by model and agent type' },
   wt: { load: () => import('../orchestration/cli/wt.mjs'), fn: 'runWt', help: 'create, finish and list task worktrees' },
+  flow: { load: () => import('../orchestration/cli/flow.mjs'), fn: 'runFlow', help: 'where a task stands: every stage and what shows it passed' },
   'agent-report': { load: () => import('../orchestration/cli/agent-report.mjs'), fn: 'runAgentReport', help: "check an agent's report against the worktree" },
   gate: { load: () => import('../governance/gate/cli.mjs'), fn: 'runGateCommand', help: 'run a configured gate and record the result' },
   profile: { load: () => import('../governance/profiles/cli.mjs'), fn: 'runProfile', help: 'model, effort and verifiers per role for a plan' },

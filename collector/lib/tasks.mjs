@@ -74,6 +74,7 @@ export function deriveTasks(events) {
       verifications: [],
       gate_runs: [],
       review_runs: [], // sterile reviewer runs: no hooks fire there, so their usage is in the event
+      report_checks: [], // { ts, verdict, status, sha, issues, kinds }: each time an agent's report was checked
       // { ts, reason: 'gate' | 'scope' | 'reviews' | 'conflict', sha, change, blocked? }: each time wt finish did not merge.
       // `change` is the id of the change the commit carries (null in an event from before ids were recorded).
       refusals: [],
@@ -135,6 +136,8 @@ export function deriveTasks(events) {
         t.merged_at = e.ts;
         t.merged_sha = d.head_sha;
         t.merged_change = d.change_id ?? null;
+        // What the merge was judged by, for the flow of the task: a merge recorded before these were kept has none.
+        t.merged_by = { merge_sha: d.merge_sha ?? null, gate: d.gate ?? null, risk: d.risk ?? null, scope_checked: typeof d.scope_checked === 'boolean' ? d.scope_checked : null, outside_scope: Number.isInteger(d.outside_scope) ? d.outside_scope : null };
         // A merge recorded before sizes were counted has none.
         if (Number.isInteger(d.files)) t.size = Object.fromEntries(Object.entries(d).filter(([key]) => key === 'files' || key.startsWith('files_') || key.startsWith('lines_')));
         break;
@@ -147,6 +150,9 @@ export function deriveTasks(events) {
         break;
       case 'review.run':
         t.review_runs.push({ ts: e.ts, ...d });
+        break;
+      case 'agent-report.check':
+        t.report_checks.push({ ts: e.ts, verdict: d.verdict, status: d.status ?? null, sha: d.head_sha ?? null, issues: d.issues ?? 0, kinds: d.kinds ? String(d.kinds).split(',') : [] });
         break;
       default:
         if (e.source === 'hook') {

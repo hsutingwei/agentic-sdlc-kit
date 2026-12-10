@@ -5,6 +5,25 @@ until 1.0 the command line and file formats may still change.
 
 ## Unreleased
 
+### Added: where a task stands (`asdk flow status`)
+
+- `asdk flow status <ID>` shows a task as eight stages: brief, implementation,
+  report check, gate and scope, agent review, person review, merge,
+  acceptance. Each stage has a state (`passed`, `owed`, `failed`,
+  `waiting_person`, `not_required`, `missed`, `unknown`), what in the records
+  shows it, who can go on from there and the command. `--json` gives the same
+  as data. It reads only and ends with exit 0
+  ([ADR-0013](docs/adr/0013-task-flow.md)).
+- Nothing is stored for it: it is worked out from the events and from git each
+  time.
+- A report check counts for the commit a task is at when the commit it was
+  made on carries the same change id, so the rebase of `wt finish` does not
+  lose it.
+- `wt finish` waits for no brief and no checked report. The flow shows them as
+  owed from medium risk on, and marks that nothing waits for them yet.
+- Not in this part: running the stages in turn, sending a change back, and the
+  commands "approve and merge" and "accept and end".
+
 ### Fixed: a rebased change counted as a new version
 
 - `wt finish` rebases, so a change that waits while other tasks are merged gets

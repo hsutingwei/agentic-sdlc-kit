@@ -29,6 +29,9 @@ accepted can be told apart afterwards.
   start another.
 - Do not end a task. `asdk task end` is the human's step, after they have
   accepted the result.
+- Do not answer for the human. `asdk flow approve`, `asdk flow refuse` and
+  `asdk flow accept` record what a person decided, and so does a check recorded
+  with `--executor human`. When the flow waits for a person, say so and stop.
 
 ## Plan before editing
 

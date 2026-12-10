@@ -8,7 +8,7 @@ can also be copied by hand; then fill in the project notes.
 |---|---|---|
 | `AGENTS.md` | repository root | Rules for any coding agent: safety boundaries, plan before editing, verification by risk, the report format. Tool-neutral. |
 | `CLAUDE.md` | repository root | One line, `@AGENTS.md`. Claude Code reads `AGENTS.md` on its own only when there is no `CLAUDE.md`, so the import makes it load in every case. |
-| `settings.json` | `.claude/settings.json` | Claude Code permission deny rules: pushing, hard resets, reading secrets, editing gates and permissions. |
+| `settings.json` | `.claude/settings.json` | Claude Code permission deny rules: pushing, hard resets, reading secrets, editing gates and permissions, answering for a person in the flow of a task. |
 
 `examples/demo-api` uses all three.
 
@@ -20,6 +20,12 @@ deletes files, or `node -e` doing the same. The rules catch an agent's honest
 mistakes and make intent visible; they do not contain an agent that tries to get
 around them. Real limits come from where the agent runs: a worktree, an account
 without push rights, a sandbox, and the gates before anything is merged.
+
+The same holds for the commands of a person (`asdk flow approve`, `refuse`,
+`accept`, and a check recorded with `--executor human`): the rules stop them as
+an agent usually writes them. They do not stop `npx asdk flow approve`, the
+kit started with `node`, or `--executor=human`, and the kit's records cannot
+tell who ran a command.
 
 Two more things to know:
 

@@ -206,7 +206,11 @@ commit, a checked report would be lost at the first rebase.
   the flow, in place of a review recorded on a 40-character commit and
   `wt finish` after it. The commands there were still work.
 - The three commands record what a person decided and cannot know that a
-  person ran them, as `asdk task verify --executor human` cannot.
+  person ran them, as `asdk task verify --executor human` cannot. `asdk init`
+  adds deny rules for all four to the settings of an agent, and the agent
+  rules say they are a person's
+  ([templates](../../governance/templates/README.md)). That covers a command
+  as an agent usually writes it, and is not a boundary.
 - A review recorded with `asdk task verify` carries no id of a change, so it
   still counts for its commit alone.
 - `flow approve` waits for the brief and the checked report as `flow next`

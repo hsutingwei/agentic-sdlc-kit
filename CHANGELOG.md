@@ -68,7 +68,11 @@ until 1.0 the command line and file formats may still change.
 - The reviewer's page, `flow status`, `flow next` and `wt finish` print the new
   commands. `asdk task verify`, `asdk wt finish` and `asdk task end` work as
   before.
-- The commands cannot know that a person ran them.
+- The commands cannot know that a person ran them. The settings template
+  gets deny rules for them and for a check recorded with `--executor human`,
+  and the agent rules say they are a person's. `asdk init` adds the rules a
+  project lacks, and `asdk doctor` names a project that lacks them. A deny rule
+  covers a command as an agent usually writes it and is not a boundary.
 - Not yet: an implementer started by the kit.
 
 ### Changed: a review counts for the change it was recorded with

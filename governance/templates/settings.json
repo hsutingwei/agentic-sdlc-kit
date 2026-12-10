@@ -10,7 +10,11 @@
       "Read(**/*.pem)",
       "Read(**/*.key)",
       "Edit(.asdk/**)",
-      "Edit(.claude/settings.json)"
+      "Edit(.claude/settings.json)",
+      "Bash(asdk flow approve *)",
+      "Bash(asdk flow refuse *)",
+      "Bash(asdk flow accept *)",
+      "Bash(asdk task verify * --executor human*)"
     ]
   }
 }

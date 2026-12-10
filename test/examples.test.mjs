@@ -54,6 +54,10 @@ test('demo-api carries the governance templates, with only the project notes fil
   assert.doesNotMatch(read(DEMO, 'AGENTS.md'), /<!-- Replace with/);
   assert.equal(read(DEMO, 'CLAUDE.md'), '@AGENTS.md\n');
   assert.deepEqual(JSON.parse(read(DEMO, '.claude', 'settings.json')), JSON.parse(read(TEMPLATES, 'settings.json')));
+  // What a person decides in the flow of a task is denied to an agent, as it usually writes the command.
+  const deny = JSON.parse(read(TEMPLATES, 'settings.json')).permissions.deny;
+  for (const sub of ['approve', 'refuse', 'accept']) assert.ok(deny.includes(`Bash(asdk flow ${sub} *)`), sub);
+  assert.ok(deny.includes('Bash(asdk task verify * --executor human*)'));
 });
 
 test('the project facts in the demo are what its settings say, and say nothing twice', () => {

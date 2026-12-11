@@ -1256,3 +1256,91 @@ form of `checks` and did more than that.
 
 One of the four runs wrote a helper script into the machine's own temp folder,
 as 14 of the 64 runs of E3 did.
+
+## The task flow, run once with real agents
+
+Not an experiment: two tasks, one run each, on 2026-12-11, to see whether
+`asdk flow next --implement` does with a real agent what it does with the
+scripted one of the tests ([ADR-0013](adr/0013-task-flow.md), decisions 20 to
+26). It answers four things the tests could not, and found one thing nobody had
+planned.
+
+**Setup.** A fresh copy of the demo project, the `pro` profile, Claude Code
+2.1.330 on Windows. Two tasks of the E1 catalogue, in this order: DEMO-102
+(medium risk, a filter on the list) and DEMO-111 (high risk, a refactoring of
+the HTTP helpers). Both are known to be solvable. The kit started every agent.
+The person's part (one refusal with a reason, one approval, two acceptances)
+was played by the session that ran the trial after it had read the change, not
+by an independent reviewer.
+
+| | DEMO-102, medium | DEMO-111, high |
+|---|---|---|
+| Implementer, by the profile | Sonnet, high effort | Opus, high effort |
+| Implementer sessions | 1 | 3: the first, one to report again, one for the person's reason |
+| Their time | 54 s | 124 s, 33 s, 45 s |
+| Their turns | 18 | 33, 7, 11 |
+| Their cost at list price | USD 0.15 | USD 0.61, 0.16, 0.18 |
+| Actions the session was refused | 0 | 6, 0, 0 |
+| Report check | PASS | PASS, PASS, PASS |
+| Reviewer sessions (Sonnet) | 1: 13 s, USD 0.06 | 2: 11 s and 12 s, USD 0.06 and 0.07 |
+| Sent back by the flow | no | no |
+| Refused by the person | no | once, with a reason |
+| Outcome | merged, accepted | merged, accepted |
+
+The first task went from an empty branch to the merge in one command and 70
+seconds, with nobody in between. The second stopped for the person twice, as
+the policy for high risk asks. Seven sessions in all, USD 1.27 at list price,
+and the seven-day window of the subscription went from 24 % to 25 %. The tests
+of the demo pass on the merged branch (24 of 24).
+
+**What it answered.**
+
+- **`--model` on the command line is the model that runs**, also when the
+  agent file names another: the demo's agent file says Sonnet, the profile
+  asked for Opus at high risk, and the session ran Opus.
+- **The project's hooks fire in such a session.** Every one of the four
+  implementer sessions left its start, its prompt, its tool calls and its end
+  in the kit's records, under the task.
+- **A refused action is reported in both places the kit reads**: a message as
+  it happens and a list in the result (`tool_name`, `tool_use_id`,
+  `tool_input`). Six of each, counted as six.
+- **Told why a person refused, the implementer did that and no more.** The
+  reason asked for a class to be moved to a module of its own and re-exported
+  where it was; the next commit did exactly that, in 45 seconds. One case.
+
+**What the six refused actions were.** The first session of DEMO-111 wanted to
+compare its refactoring with the original: it tried to copy files into the
+machine's temp folder and into a folder beside its worktree, and to edit tests
+with `sed`. None of these is in what an implementer may do without asking, so
+all were refused; it compared another way and finished. Because the report then
+passed its check, the flow went on, which is the rule: refused and done is
+done.
+
+**Not planned: the kit's own rebase cost an implementer session.** While
+DEMO-111 was implemented, DEMO-102 was merged and had changed the same file.
+`wt finish` rebased DEMO-111 without a conflict. The id of a change is made of
+its diff with the lines around each hunk, those lines were now other lines, so
+the id was another one, and the report checked a minute earlier was a report of
+"another change". The flow started an implementer only to report again: 33
+seconds, USD 0.16, and one of the three sessions the task may have. The
+person's refusal took the third; one more reason to go back would have stopped
+at the limit. A review counts by the same id and would be lost the same way.
+Whether the id should leave those lines out is open.
+
+**Also seen.**
+
+- `asdk doctor` said that no hook records the clone, while the hooks recorded
+  everything: it knows the hooks of its own checkout, and the trial's pointed
+  at a copy of the kit, as the experiments' do.
+- Claude Code kept a transcript of each implementer session in the person's
+  own folder for projects (the kit does not pass `--no-session-persistence`
+  for an implementer, since a person may want to read or resume it). Nothing
+  was written to a memory folder.
+- The session listed four built-in plug-ins and no MCP server. Its tools were
+  the six the agent file names.
+
+**What it does not show.** Two tasks are two tasks. No gate failed and no
+reviewer proved a finding, so being told of a failed gate or of a finding was
+not tried with a real agent. Nothing ran out of time, and no session ended
+with a permission it needed and did not have. The tasks are small and come
+with a catalogue that has a reference solution for each.

@@ -2,8 +2,9 @@
 
 - **Status:** Accepted, in four parts: reading the flow (decisions 1 to 8),
   going on with it (9 to 14), what a person decides (15 to 19) and an
-  implementer started by the kit (20 to 26). The last part has been tried with
-  a scripted implementer only; a run with a real agent is planned.
+  implementer started by the kit (20 to 26). The last part was run once with
+  real agents, on two tasks ([experiments](../experiments.md), the last
+  section).
 - **Date:** 2026-12-10
 
 ## Context
@@ -284,10 +285,18 @@ commit, a checked report would be lost at the first rebase.
 - How Claude Code reports a refused action in its stream is read from two
   places (a message as it happens, and the list in the result). A version
   that says it a third way would look like a session that was refused nothing.
-- Not tried with a real agent: whether `--agent` with `--model` runs the model
-  asked for when the agent file names another, whether the project's hooks
-  fire in such a session, and what a real implementer does when told why a
-  change came back.
+- Run once with real agents, on two tasks: `--model` is the model that runs
+  when the agent file names another, the project's hooks fire, refused actions
+  are read from the stream as expected, and an implementer told why a person
+  refused its change did what was asked. Being told of a failed gate or of a
+  proven finding has not been tried with a real agent.
+- A rebase by `wt finish` over a change to the same file gives the change
+  another id (decision 5 counts on the lines around each hunk being the same).
+  The checked report then no longer counts, and with `--implement` the flow
+  starts an implementer only to report again. Seen once in two tasks; whether
+  the id should leave those lines out is open.
+- Claude Code keeps a transcript of an implementer session in the person's own
+  folder for projects.
 - `flow approve` waits for the brief and the checked report as `flow next`
   does. In a project that merges with `wt finish` alone, the pass is recorded
   and the command then says what the flow still asks for; `wt finish` counts

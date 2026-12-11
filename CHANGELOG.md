@@ -109,7 +109,10 @@ until 1.0 the command line and file formats may still change.
   effort of your plan when one is known, and the verify skill when the project
   has `.asdk/verify.json`. `asdk doctor` checks the agent's name and the report
   it shows as an example.
-- Tried with a scripted implementer only. Not yet run with a real agent.
+- Run once with real agents, on two tasks of the demo: both merged, one of
+  them after a person refused the change with a reason. The kit's own rebase
+  cost one implementer session there, which is written down and not mended
+  ([experiments](docs/experiments.md), the last section).
 
 ### Changed: a review counts for the change it was recorded with
 

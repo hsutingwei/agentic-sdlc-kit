@@ -94,6 +94,17 @@ that the sessions report; the runs used a subscription.
 - **Not shown.** Planted defects are not the mistakes agents make on their own.
   E2 has the one observation of those.
 
+## The task flow, run once with real agents
+
+Two tasks of the demo, started and carried by `asdk flow next --implement` with
+the `pro` profile; not an experiment. A medium-risk task went from an empty
+branch to the merge in one command and 70 seconds. A high-risk one was merged
+after a person refused it once with a reason, which the implementer then did.
+Seven agent sessions, USD 1.27 at list price. The run also found that the
+kit's own rebase can make a checked report stop counting, which cost one
+implementer session and is not mended
+([the whole of it](experiments.md#the-task-flow-run-once-with-real-agents)).
+
 ## What the kit changed because of them
 
 - The instructions for the implementer show one whole report, and a test holds

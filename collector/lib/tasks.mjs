@@ -75,6 +75,7 @@ export function deriveTasks(events) {
       gate_runs: [],
       review_runs: [], // sterile reviewer runs: no hooks fire there, so their usage is in the event
       briefs: [], // { ts, sha256 }: each brief recorded for the task in the kit's data (asdk flow brief)
+      implement_runs: [], // each implementer the kit started for the task (asdk flow next --implement): why, how it ended, the commits before and after
       sent_back: [], // { ts, reason: 'gate' | 'finding', sha, change }: each time the flow sent the change back by itself
       report_checks: [], // { ts, verdict, status, sha, issues, kinds }: each time an agent's report was checked
       // { ts, reason: 'gate' | 'scope' | 'reviews' | 'conflict', sha, change, blocked? }: each time wt finish did not merge.
@@ -153,6 +154,9 @@ export function deriveTasks(events) {
         break;
       case 'review.run':
         t.review_runs.push({ ts: e.ts, ...d });
+        break;
+      case 'implement.run':
+        t.implement_runs.push({ ts: e.ts, ...d });
         break;
       case 'brief.record':
         t.briefs.push({ ts: e.ts, sha256: d.sha256 });

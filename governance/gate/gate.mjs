@@ -29,6 +29,8 @@ const KINDS = ['lint', 'build', 'unit', 'integration', 'ui', 'static'];
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const BUILTINS = { 'syntax-check': syntaxCheck, 'clean-tree': cleanTree, references: referencesCheck, 'deny-sync': denySyncCheck, rules: rulesStep };
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
+// Lines of a failed step's output that are kept beside the summary.
+const FAILED_TAIL_LINES = 40;
 
 export function loadGateConfig(top) {
   const file = path.join(top, CONFIG_FILE);
@@ -205,6 +207,10 @@ export function runGate(env, { gate, cwd, taskId, record = false, runner, rulesF
   const file = dataPath(env, 'gates', project.project_id, head, `${gate}-${stamp(finishedAt)}.json`);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(summary, null, 2)}\n`);
+  // What the step that did not pass printed, its end: whoever the change goes back to is told this
+  // (orchestration/lib/flow-implement.mjs). The summary keeps results only.
+  const failed = steps.find((s) => s.result === 'fail' || s.result === 'error');
+  if (failed) writeFileSync(`${file.slice(0, -'.json'.length)}.log`, `step "${failed.name}" ${failed.result}\n${String(outputs[failed.name] ?? '').trimEnd().split(/\r?\n/).slice(-FAILED_TAIL_LINES).join('\n')}\n`);
 
   appendEvent(
     env,

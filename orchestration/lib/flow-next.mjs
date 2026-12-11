@@ -28,6 +28,11 @@
 // person. A reviewer that ended without a verdict (a timeout, a permission it
 // did not have, an answer that is no verdict) is not a failed review: it stops
 // for a person too.
+//
+// Implementers. With `implement`, where it would stop for whoever implements it
+// starts an implementer instead and goes on with what that one made
+// (flow-implement.mjs says when it does not, and asks a person). Without it
+// nothing is started: the stop is the same as before.
 
 import { ruleError } from '../../core/errors.mjs';
 import { dataPath } from '../../collector/lib/paths.mjs';
@@ -37,26 +42,31 @@ import { loadReviewConfig } from '../../governance/review/config.mjs';
 import { writeReviewPage } from '../../governance/review/page.mjs';
 import { runReview } from '../../governance/review/run.mjs';
 import { flowStatus } from './flow.mjs';
+import { implementOnce } from './flow-implement.mjs';
 import { finishWorktree } from './worktree.mjs';
 
 /** Changes the flow sends back by itself, per task. */
 export const SEND_BACKS = 1;
 // More steps than a task can need: the gate, the gate again, reviewers, the merge, with room to spare.
 const MAX_STEPS = 8;
+// With implementers started on the way there are more: each one, and the gate and the reviewers of what it made.
+const IMPLEMENT_STEPS = 12;
 
 /**
- * @param {{ taskId: string, claude?: object, now?: Date }} options  `claude`: how reviewer agents are started (as for runReview)
+ * @param {{ taskId: string, claude?: object, implement?: boolean, implementer?: object, implementTimeoutMs?: number, now?: Date }} options
+ *   `claude`: how reviewer agents are started (as for runReview); `implement`: start an implementer where the task
+ *   goes back to whoever implements; `implementer`: how one is started (default: as `claude`)
  * @returns {{ stop: { kind: 'merged' | 'person' | 'implementer' | 'ended', reason: string, stage: string | null, command: string | null,
- *             sent_back?: boolean, already?: boolean, page?: string, notes?: string[] },
- *             steps: Array<{ did: 'finish' | 'review', result: string }>, flow: object }}
+ *             sent_back?: boolean, already?: boolean, page?: string, notes?: string[], implementer?: object },
+ *             steps: Array<{ did: 'finish' | 'review' | 'implement', result: string }>, flow: object }}
  */
-export function flowNext(env, { taskId, claude, now }) {
+export function flowNext(env, { taskId, claude, implement = false, implementer, implementTimeoutMs, now }) {
   const steps = [];
   const stage = (flow, id) => flow.stages.find((s) => s.id === id);
   const open = (s) => ['owed', 'failed', 'waiting_person'].includes(s.state);
 
-  for (let step = 0; step < MAX_STEPS; step++) {
-    const flow = flowStatus(env, { taskId });
+  // One turn: what stops the flow, or null when the kit did something and the task is read again.
+  const turn = (flow) => {
     const stop = (kind, reason, at, more = {}) => ({ stop: { kind, reason, stage: at?.id ?? null, command: at?.command ?? null, ...more }, steps, flow });
     if (flow.ended) return stop('ended', flow.ended.outcome, null);
     if (flow.merged) return stop('merged', 'accept_and_end', stage(flow, 'acceptance'));
@@ -100,13 +110,13 @@ export function flowNext(env, { taskId, claude, now }) {
     if (gate.state === 'unknown') throw ruleError(`task ${taskId}: ${gate.reason === 'no_gate_config' ? 'the project has no gate configuration' : gate.reason}`);
     if (gate.state === 'owed') {
       finish();
-      continue;
+      return null;
     }
     if (gate.state === 'failed') {
       // Once more on the same commit: a gate that passes then wavered, and nothing is sent back.
       if (flow.counts.gate_fails < 2) {
         finish();
-        continue;
+        return null;
       }
       return sendBack('gate', gate);
     }
@@ -126,16 +136,34 @@ export function flowNext(env, { taskId, claude, now }) {
       if (flow.counts.reviewer_runs + owed > limit) return stop('person', 'review_limit', agents, { limit, reviewer_runs: flow.counts.reviewer_runs });
       const result = runReview(env, { taskId, count: owed, claude, ...(now ? { now: () => now } : {}) });
       steps.push({ did: 'review', result: result.runs.map((r) => (r.status === 'done' ? r.decision : r.status)).join(', ') });
-      continue;
+      return null;
     }
 
     if (person.state === 'waiting_person') return stop('person', person.reason, person, page(env, taskId));
 
-    // Everything the merge waits for is there.
-    if (steps.filter((s) => s.did === 'finish').length >= 3) break;
+    // Everything the merge waits for is there. It is tried three times for one version of the change, no more.
+    const since = steps.slice(steps.findLastIndex((s) => s.did === 'implement') + 1);
+    if (since.filter((s) => s.did === 'finish').length >= 3) throw unsettled();
     finish();
+    return null;
+  };
+  const unsettled = () => ruleError(`the flow of ${taskId} did not settle after ${steps.length} step(s): ${steps.map((s) => `${s.did} (${s.result})`).join(', ')}`);
+
+  for (let step = 0; step < MAX_STEPS + (implement ? IMPLEMENT_STEPS : 0); step++) {
+    const flow = flowStatus(env, { taskId });
+    const said = turn(flow);
+    if (!said) continue;
+    if (!implement || said.stop.kind !== 'implementer') return said;
+    // The task goes back to whoever implements, and the kit was asked to start one (flow-implement.mjs).
+    const run = implementOnce(env, { taskId, flow, stop: said.stop, claude: implementer ?? claude, timeoutMs: implementTimeoutMs, ...(now ? { now: () => now } : {}) });
+    if (run.started) steps.push({ did: 'implement', result: run.result });
+    if (run.person) {
+      const kept = run.dir ? { dir: run.dir } : {};
+      return { stop: { kind: 'person', reason: run.person.reason, stage: said.stop.stage, command: null, handed_back: said.stop.reason, implementer: { ...run.person, ...kept } }, steps, flow: run.started ? flowStatus(env, { taskId }) : flow };
+    }
+    if (!run.started) return said;
   }
-  throw ruleError(`the flow of ${taskId} did not settle after ${steps.length} step(s): ${steps.map((s) => `${s.did} (${s.result})`).join(', ')}`);
+  throw unsettled();
 }
 
 /** The page for the person who is asked; one that cannot be written stops nothing. */

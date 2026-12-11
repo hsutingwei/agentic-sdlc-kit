@@ -1,5 +1,5 @@
 // asdk flow status <ID> [--json]
-// asdk flow next <ID> [--claude <path>] [--json]
+// asdk flow next <ID> [--implement] [--claude <path>] [--json]
 // asdk flow brief <ID> --file <path>
 // asdk flow approve <ID> --change <id> [--claude <path>] [--json]
 // asdk flow refuse <ID> --change <id> --reason <text> [--json]
@@ -10,7 +10,9 @@
 //
 // next: goes on as far as a machine can and says why it stopped. Exit 0 when the
 // change is merged (or the task has ended), 1 when the change is not ready or goes
-// back to whoever implements, 3 when it waits for a person.
+// back to whoever implements, 3 when it waits for a person. With --implement it
+// starts an implementer where the change goes back, and goes on with what that
+// one made; where it does not start one, it says why and waits for a person.
 //
 // brief: records a brief for a task in the kit's data, for a task whose brief is
 // not on the integration branch.
@@ -33,7 +35,7 @@ import { flowNext } from '../lib/flow-next.mjs';
 import { flowAccept, reviewByPerson } from '../lib/flow-person.mjs';
 
 const STATUS = 'asdk flow status <ID> [--json]';
-const NEXT = 'asdk flow next <ID> [--claude <path>] [--json]';
+const NEXT = 'asdk flow next <ID> [--implement] [--claude <path>] [--json]';
 const BRIEF = 'asdk flow brief <ID> --file <path>';
 const APPROVE = 'asdk flow approve <ID> --change <id> [--claude <path>] [--json]';
 const REFUSE = 'asdk flow refuse <ID> --change <id> --reason <text> [--json]';
@@ -213,7 +215,18 @@ export function renderFlow(flow) {
   return lines;
 }
 
-const DID = { finish: 'ran wt finish', review: 'ran reviewer agents' };
+const DID = { finish: 'ran wt finish', review: 'ran reviewer agents', implement: 'started an implementer' };
+
+// Why an implementer the kit started is not started again for the same thing.
+const NO_PROGRESS = {
+  first: 'the implementer ended and the branch has no commit',
+  report_missing: 'the implementer ended and gave no report that could be checked',
+  report: 'the implementer was told what its report got wrong, and the report still disagrees with the commit',
+  gate: 'the implementer was told of the gate that failed, and the commit has not changed',
+  finding: 'the implementer was told of the finding, and the commit has not changed',
+  person: 'the implementer was told what the person said, and the commit has not changed',
+  conflict: 'the implementer was told of the conflicts, and the branch has not changed',
+};
 
 /** Why `flow next` stopped, for a person. */
 export function renderStop(result) {
@@ -235,6 +248,22 @@ export function renderStop(result) {
         return `the task has had ${n(stop.reviewer_runs, 'reviewer run')}, and the limit is ${stop.limit} (max_runs_per_task in .asdk/review.json)`;
       case 'reviewer_no_verdict':
         return 'the last reviewer run ended without a verdict; it is not started again by itself (asdk review run starts one)';
+      case 'implementer_no_progress':
+        return `${NO_PROGRESS[stop.implementer.why]}: it is not started again for this by itself`;
+      case 'implementer_no_report':
+        return `the implementer ended and its reply held no report${stop.implementer.committed ? '' : ', and it made no commit'}: a person reads what it said`;
+      case 'implement_limit':
+        return `the kit has started ${n(stop.implementer.runs, 'implementer')} for this task, and the limit is ${stop.implementer.limit} (max_runs_per_task in .asdk/implement.json)`;
+      case 'no_brief_to_implement':
+        return 'the task has no brief, and an implementer is started from one (asdk flow brief records one)';
+      case 'quota':
+        return `the ${stop.implementer.window} window of the quota is ${stop.implementer.used_pct}% used, and no implementer is started from ${stop.implementer.limit}% on`;
+      case 'implementer_timeout':
+        return `the implementer did not end within ${n(stop.implementer.minutes, 'minute')}; what it left is in the worktree`;
+      case 'implementer_failed':
+        return `the implementer session gave no reply: ${stop.implementer.problem}`;
+      case 'permission_needed':
+        return `the implementer was refused ${n(stop.implementer.denied.length, 'action')} and the task is not ready. This is not a failure: a person allows what it needs (allowed_tools in .asdk/implement.json), or does it`;
       default:
         return at ? because(at, flow) : stop.reason;
     }
@@ -246,6 +275,9 @@ export function renderStop(result) {
   else if (stop.reason === 'person_refused') lines.push(`back to whoever implements: ${why()}`);
   else lines.push(`not ready at ${LABEL[stop.stage]}: ${why()}`);
   if (stop.command && !['gate', 'finding'].includes(stop.reason)) lines.push(`  ${stop.command}`);
+  for (const refused of (stop.implementer?.denied ?? []).slice(0, 5)) lines.push(`  refused: ${refused}`);
+  if ((stop.implementer?.denied ?? []).length > 5) lines.push(`  and ${stop.implementer.denied.length - 5} more`);
+  if (stop.implementer?.dir) lines.push(`  what the session was told and what it printed: ${stop.implementer.dir}`);
   for (const note of stop.notes ?? []) lines.push(`  what the reviewer found: ${note}`);
   if (stop.page) lines.push(`  a page for the reviewer: ${stop.page}`);
   return lines;
@@ -272,9 +304,10 @@ export async function runFlow(argv, { env, cwd, out }) {
     return 0;
   }
   if (sub === 'next') {
-    const { values, positionals } = parse(rest, { claude: { type: 'string' }, json: { type: 'boolean' } }, { positionals: 1, usage: NEXT });
+    const { values, positionals } = parse(rest, { claude: { type: 'string' }, implement: { type: 'boolean' }, json: { type: 'boolean' } }, { positionals: 1, usage: NEXT });
     if (positionals.length !== 1) throw usageError(`usage: ${NEXT}`);
-    const result = flowNext(env, { taskId: positionals[0], claude: findClaude(env, values.claude) });
+    // The implementer is started as Claude Code is, or as AGENTIC_IMPLEMENTER says (the tests use a scripted stand-in for each).
+    const result = flowNext(env, { taskId: positionals[0], claude: findClaude(env, values.claude), implement: values.implement === true, implementer: findClaude(env, values.claude ?? env.AGENTIC_IMPLEMENTER) });
     if (values.json) out(JSON.stringify(result));
     else printNext(result, out);
     return EXIT[result.stop.kind];

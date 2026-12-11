@@ -73,7 +73,43 @@ until 1.0 the command line and file formats may still change.
   and the agent rules say they are a person's. `asdk init` adds the rules a
   project lacks, and `asdk doctor` names a project that lacks them. A deny rule
   covers a command as an agent usually writes it and is not a boundary.
-- Not yet: an implementer started by the kit.
+
+### Added: an implementer started by the kit (`asdk flow next --implement`)
+
+- `asdk flow next <ID> --implement` starts an implementer where the task goes
+  back to whoever implements, and goes on with what it left: one headless
+  Claude Code session in the task's worktree, with the model and effort of the
+  task's profile. It is the project's `implementer` agent when there is one.
+  The project's rules, skills and hooks load; your own settings and MCP servers
+  do not. Without the option nothing is started
+  ([ADR-0013](docs/adr/0013-task-flow.md), decisions 20 to 26).
+- It is told the brief, and why a change came back: the end of what the failed
+  gate step printed, the findings a reviewer proved, what the report check
+  found, or the reason a person gave with `flow refuse`.
+- Its reply is checked as an agent report. A stage moves by what the worktree
+  and the records hold, not by what the session says.
+- It waits for a person, with exit 3, when the session was refused an action
+  and the task is not ready, ran out of time, ended in an error or gave no
+  report; when the quota is nearly used up (five hours 80 %, seven days 90 %);
+  when the task has no brief; when the kit has started three implementers for
+  the task, or one for the same reason at the same commit.
+- A session the kit starts is refused the commands of a person, `task end`,
+  `wt finish`, `review run`, the flow itself and `git push` when it is
+  started, whatever the project's settings say. As every such rule it covers a
+  command as it is usually written.
+- `.asdk/implement.json` (optional): `agent`, `max_runs_per_task`,
+  `timeout_minutes`, `allowed_tools`.
+- A gate that fails keeps the end of what the failed step printed beside its
+  summary.
+- Each run is an event (`implement.run`): why, how it ended, the model, the
+  commits before and after, how many actions were refused. What the session
+  was told and what it printed is kept in the kit's data, outside the
+  repository.
+- `asdk init --level agents` adds the implementer agent, with the model and
+  effort of your plan when one is known, and the verify skill when the project
+  has `.asdk/verify.json`. `asdk doctor` checks the agent's name and the report
+  it shows as an example.
+- Tried with a scripted implementer only. Not yet run with a real agent.
 
 ### Changed: a review counts for the change it was recorded with
 

@@ -1,8 +1,9 @@
 # ADR-0013: Read a task as one flow of stages
 
-- **Status:** Accepted for the first three of four parts: reading the flow
-  (decisions 1 to 8), going on with it (9 to 14) and what a person decides
-  (15 to 19). An implementer started by the kit is planned and not decided here.
+- **Status:** Accepted, in four parts: reading the flow (decisions 1 to 8),
+  going on with it (9 to 14), what a person decides (15 to 19) and an
+  implementer started by the kit (20 to 26). The last part has been tried with
+  a scripted implementer only; a run with a real agent is planned.
 - **Date:** 2026-12-10
 
 ## Context
@@ -151,6 +152,51 @@ commit, a checked report would be lost at the first rebase.
     task whatever its state; it is the command for a task that is rejected,
     given up or put off.
 
+20. **The kit starts an implementer only when asked: `asdk flow next <ID>
+    --implement`.** Where the flow would stop for whoever implements, it starts
+    one headless Claude Code session in the task's worktree and goes on with
+    what that session left. It is the step of the flow that costs the most
+    quota, so it is said each time. Without the option nothing changes.
+
+21. **One session is the implementer; it does not ask a sub-agent.** When the
+    project has an agent definition of that name (`.claude/agents/implementer.md`,
+    or the one `.asdk/implement.json` names), the session is started as that
+    agent; otherwise with the kit's own short instructions. The model and the
+    effort are those of the implementer of the task's profile at the risk the
+    task has now. The project's rules, skills and hooks load; the person's own
+    settings and MCP servers do not. A project that tried sub-agents heavily
+    measured about three times the tokens and no less time of a person.
+
+22. **It is told why a change came back, from the records.** The end of what
+    the failed gate step printed (kept beside the gate summary from now on),
+    the findings a reviewer proved with the test that shows each, what the
+    report check found, or the reason a person gave with `flow refuse`. A
+    finding nobody proved is not passed on.
+
+23. **Its reply is its report, and the kit checks it.** The reply goes through
+    the report check there was. Nothing the session says of itself moves a
+    stage: after the run the flow reads the worktree and the records again.
+
+24. **What a session the kit started may not do is said when it is started**,
+    whatever the project's settings say: the commands of a person, `task end`,
+    `wt finish`, `review run`, the flow itself, `git push`. What it may do
+    without a person to ask is a short list the project can replace
+    (`allowed_tools`). Both are rules on commands as they are written: a guard
+    rail, not a sandbox.
+
+25. **An implementer that cannot go on waits for a person; it has not failed.**
+    A person is asked, with exit 3, when: the session was refused an action and
+    the task is not ready; it ran out of time; it ended in an error; its reply
+    held no report; the quota is nearly used up (five hours 80 %, seven days
+    90 %), in which case none is started; the task has no brief.
+
+26. **Three limits.** The kit starts at most `max_runs_per_task` implementers
+    for a task (3: the first, the one change the flow sends back, one more). It
+    does not start one twice for the same reason at the same commit. And the
+    one automatic send-back of decision 11 still holds: a gate that fails again
+    after the change came back stops for a person. The number 3 has no
+    measurement behind it.
+
 ## Alternatives considered
 
 - **A state file per task, updated by each command.** Faster to read, and it
@@ -183,6 +229,20 @@ commit, a checked report would be lost at the first rebase.
 - **Refuse to accept a task that was merged without a stage.** Nothing can be
   done about it then but to end the task another way, and the record would say
   less.
+- **A command of its own for the implementer** (`flow implement`). Two
+  commands would then walk nearly the same flow, and a script would have to
+  know which to call when.
+- **Start an implementer by default.** The most costly step would then happen
+  to whoever typed the shortest command.
+- **A main session that asks an implementer sub-agent**, as the experiments
+  ran. Two layers cost more tokens for the same work, and what the inner one
+  was refused is harder to read from the outside.
+- **Ask a second session for a report the first did not give.** It is cheap
+  in the best case, and it hides the case that matters: a session that did not
+  do what it was told. A person reads what it said.
+- **Leave what an implementer may not do to the project's deny rules.** A
+  project that has none would then start a session that may approve its own
+  change.
 - **One state for "not there"** in place of `owed`, `missed` and `unknown`. A
   task that was merged without a report and a task whose records are too old to
   say are different things to a person who reads them.
@@ -213,6 +273,21 @@ commit, a checked report would be lost at the first rebase.
   as an agent usually writes it, and is not a boundary.
 - A review recorded with `asdk task verify` carries no id of a change, so it
   still counts for its commit alone.
+- With `--implement` a task of low or medium risk can go from an empty branch
+  to the merge with no person in between. From high risk on the policy still
+  asks for a person, and the acceptance is a person's at every risk.
+- An implementer run is the most quota the flow spends at once. It is bounded
+  per task and by the two quota windows, not per day.
+- What a session printed is kept in the kit's data, outside the repository
+  (`implement/<project>/<task>/`): the prompt, the stream and the reply. It
+  can hold whatever the session read.
+- How Claude Code reports a refused action in its stream is read from two
+  places (a message as it happens, and the list in the result). A version
+  that says it a third way would look like a session that was refused nothing.
+- Not tried with a real agent: whether `--agent` with `--model` runs the model
+  asked for when the agent file names another, whether the project's hooks
+  fire in such a session, and what a real implementer does when told why a
+  change came back.
 - `flow approve` waits for the brief and the checked report as `flow next`
   does. In a project that merges with `wt finish` alone, the pass is recorded
   and the command then says what the flow still asks for; `wt finish` counts

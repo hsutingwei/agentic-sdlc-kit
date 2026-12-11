@@ -214,10 +214,11 @@ numbered list. It adds and never overwrites. A rules file you have keeps every
 byte and gets one marked block; settings you have get the deny rules they
 lack; gates of your own are left alone, and init says what it did not do
 because of it. `--level record` writes only what is needed to record tasks; the
-gates can be added later. It reads Node projects so far
-([ADR-0011](docs/adr/0011-init-and-doctor.md)).
+gates can be added later. `--level agents` also adds an implementer agent that
+the flow of a task can start (`asdk flow next <ID> --implement`). It reads Node
+projects so far ([ADR-0011](docs/adr/0011-init-and-doctor.md)).
 
-`asdk doctor` checks ten things and mends three with `--fix`: among them that
+`asdk doctor` checks eleven things and mends three with `--fix`: among them that
 the facts in the agent rules are what the settings say, that every gate step
 can be started, and that no task was left open or merged without an end.
 

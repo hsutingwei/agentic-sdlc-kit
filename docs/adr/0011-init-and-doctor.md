@@ -49,11 +49,17 @@ project that looks ready and is not.
    no tool of its own. What is left for the person is printed as a numbered
    list, the project's own risk paths first.
 
-4. **Two levels.** `record`: the project file, the hooks, and the two sections
+4. **Three levels.** `record`: the project file, the hooks, and the two sections
    of the rules that keep an agent safe and tell it to work in tasks. `gate`
    (the default): also gates, risk paths, deny rules and the rest of the rules.
-   The second can be added to the first later. A level with agents and skills
-   comes with the flow that uses them.
+   `agents`: also an implementer agent the flow of a task can start
+   ([ADR-0013](0013-task-flow.md), decision 21), with the model and effort of
+   the person's plan when one is known, and the skill that verifies on the
+   running application when the project says how it is started
+   (`.asdk/verify.json`); without that file the skill is not added and the
+   agent is not told to use it, since it would name a file that is not there.
+   A level can be added to the one before it later. An agent or a skill the
+   project has keeps every byte.
 
 5. **The facts of a project in its rules are written from its settings.** The
    branch, the steps of each gate, what each risk needs before a merge and the
@@ -92,5 +98,10 @@ project that looks ready and is not.
   it.
 - Hooks go into the clone's own settings, which git does not carry. Every clone
   needs them once, and the doctor says when they are missing.
+- The implementer agent is one text for every project. What is particular to
+  a project (how its tests are run, what is easy to get wrong) is for a person
+  to add, and init says so. The doctor checks that the agent's name is the one
+  the flow starts and that the report it shows as an example is one the kit
+  accepts; it cannot check that the instructions are good.
 - A gate step that is a batch file on Windows had to be made to run for any of
   this to work there; that fix is a commit of its own.

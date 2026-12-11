@@ -44,6 +44,7 @@ const ALL_OK = {
   'claude code': 'ok',
   'deny rules': 'ok',
   'paths in agent instructions': 'ok',
+  implementer: 'ok',
   hooks: 'ok',
   'tasks and worktrees': 'ok',
 };
@@ -55,10 +56,10 @@ test('a project init has just made ready agrees with itself, from any folder of 
   const cli = runAsdk(sb, ['doctor'], { cwd: path.join(top, 'src') });
   assert.equal(cli.status, 0, cli.stderr);
   const lines = cli.stdout.trim().split(/\r?\n/);
-  assert.equal(lines.length, 10);
+  assert.equal(lines.length, 11);
   assert.equal(lines[0], 'ok   project: my-app, registered for this folder');
   assert.ok(lines.every((line) => line.startsWith('ok   ')));
-  assert.deepEqual(JSON.parse(runAsdk(sb, ['doctor', '--json'], { cwd: top }).stdout).map((c) => c.status), Array(10).fill('ok'));
+  assert.deepEqual(JSON.parse(runAsdk(sb, ['doctor', '--json'], { cwd: top }).stdout).map((c) => c.status), Array(11).fill('ok'));
 });
 
 test('a project that does not say who it is fails at once, and so does a folder that is no repository', (t) => {
@@ -219,4 +220,31 @@ test('the demo project agrees with itself', (t) => {
   const checks = runDoctor(sb.env, { cwd: demo }).checks;
   assert.deepEqual(checks.filter((c) => c.status === 'fail'), []);
   assert.deepEqual(checks.filter((c) => c.status === 'warn').map((c) => c.name), ['hooks'], 'a copy made for a test has no hooks');
+});
+
+test('the implementer the flow starts: none, the one init wrote, one that names itself otherwise, and an example nobody can copy', (t) => {
+  const { read, write, doctor } = ready(t, 'doctor-implementer', { init: { level: 'agents' } });
+  const file = '.claude/agents/implementer.md';
+  const wrote = read(file);
+  assert.deepEqual([doctor().implementer.status, doctor().implementer.detail], ['ok', `${file}, with an example report in the format the kit checks`]);
+  assert.equal(doctor()['paths in agent instructions'].status, 'ok', 'the agent names no file the project has not');
+
+  write(file, wrote.replace('name: implementer', 'name: builder'));
+  assert.deepEqual([doctor().implementer.status, doctor().implementer.detail.includes('names itself "builder"')], ['fail', true]);
+  // The project says which agent the flow starts.
+  write('.asdk/implement.json', JSON.stringify({ schema_version: 1, agent: 'builder' }));
+  assert.match(doctor().implementer.detail, /^no \.claude\/agents\/builder\.md: /);
+  write('.claude/agents/builder.md', wrote.replace('name: implementer', 'name: builder'));
+  assert.equal(doctor().implementer.status, 'ok');
+  write('.asdk/implement.json', '{ "schema_version": 1, "retries": 9 }');
+  assert.deepEqual([doctor().implementer.status, doctor().implementer.detail.includes('unknown setting "retries"')], ['fail', true]);
+  write('.asdk/implement.json', JSON.stringify({ schema_version: 1 }));
+
+  // An example that is not what the kit checks: whoever copies it is sent back.
+  write(file, wrote.replace('"status": "completed"', '"status": "done"'));
+  assert.deepEqual([doctor().implementer.status, doctor().implementer.detail.includes('is not a valid agent report')], ['warn', true]);
+  write(file, wrote.replace('"schema_version": 1,', '"schema_version": 1'));
+  assert.match(doctor().implementer.detail, /is not JSON/);
+  write(file, wrote.slice(0, wrote.indexOf('- Reply with your report')));
+  assert.match(doctor().implementer.detail, /shows no example of an agent report/);
 });

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createSandbox, git, makeRepo, runAsdk } from '../../test/helpers/sandbox.mjs';
 import { readProjectSettings } from '../../core/project.mjs';
 import { loadConfig } from '../../collector/lib/registry.mjs';
@@ -14,7 +15,13 @@ import { loadGateConfig } from '../gate/gate.mjs';
 import { loadRiskPaths } from '../gate/risk.mjs';
 import { detectProject } from '../init/detect.mjs';
 import { findFacts, renderFacts, settingsOf } from '../init/facts.mjs';
-import { applyInit, gatesFor, idFromName, planInit, risksFor, RULES_END, RULES_START, templateParts } from '../init/init.mjs';
+import { applyInit, gatesFor, idFromName, implementerAgent, planInit, risksFor, RULES_END, RULES_START, templateParts } from '../init/init.mjs';
+import { recordBrief } from '../gate/brief.mjs';
+import { referencedPaths } from '../gate/checks.mjs';
+import { runDoctor } from '../init/doctor.mjs';
+import { changePlan } from '../../collector/lib/quota.mjs';
+import { validateContract } from '../../core/validate.mjs';
+import { flowNext } from '../../orchestration/lib/flow-next.mjs';
 
 const LF = String.fromCharCode(10);
 const CRLF = String.fromCharCode(13, 10);
@@ -296,4 +303,79 @@ test('the READMEs show what asdk init --dry-run prints for a small Node project'
     assert.ok(shown, `${file} has no init block`);
     assert.deepEqual(shown[1].split(LF), lines, `${file} does not show what "asdk init --dry-run" prints; copy its output into the block`);
   }
+});
+
+test('the agents level adds an implementer agent, and the flow of a task starts it: from an empty branch to the merge', (t) => {
+  const { sb, top, read, init, does, commit } = project(t, 'init-agents');
+  const { plan } = init({ id: 'my-app', level: 'agents' });
+  assert.equal(plan.level, 'agents');
+  assert.deepEqual([does(plan)['.claude/agents/implementer.md'], does(plan)['.claude/skills/verify/SKILL.md'], does(plan)['.asdk/gates.json'], does(plan)['.claude/settings.json']], ['write', 'skip', 'write', 'write']);
+  assert.match(plan.actions.find((a) => a.file === '.claude/skills/verify/SKILL.md').effect, /the project has no \.asdk\/verify\.json/);
+  assert.equal(existsSync(path.join(top, '.claude', 'skills')), false);
+
+  // The agent: whole (its text replaces the default instructions of a session), with a report an agent can copy,
+  // and without the step for a skill the project has not.
+  const agent = read('.claude/agents/implementer.md');
+  assert.ok(agent.startsWith(`---${LF}name: implementer${LF}`) && agent.includes(`model: sonnet${LF}effort: medium${LF}---`), 'no plan is known: the model of the template');
+  assert.ok(plan.todo.some((line) => line.startsWith('No plan is known')) && plan.todo.some((line) => line.startsWith('Read .claude/agents/implementer.md once')));
+  assert.ok(!agent.includes('asdk:verify') && !agent.includes('skills/verify') && agent.includes('Do not merge, push, review or end the'));
+  const fence = String.fromCharCode(96).repeat(3);
+  const example = JSON.parse(agent.slice(agent.indexOf(`${fence}json`) + 7, agent.indexOf(fence, agent.indexOf(`${fence}json`) + 7)));
+  assert.deepEqual(validateContract('agent-report', example), { valid: true, errors: [] });
+  assert.deepEqual(referencedPaths(agent).map((r) => r.path), ['AGENTS.md']);
+  commit();
+  assert.deepEqual(runDoctor(sb.env, { cwd: top }).checks.filter((c) => c.status === 'fail'), []);
+
+  // A second run changes nothing, and the gate level leaves what the agents level added.
+  const again = init({ level: 'agents' });
+  assert.deepEqual([does(again.plan)['.claude/agents/implementer.md'], again.plan.actions.filter((a) => ['write', 'add'].includes(a.does))], ['keep', []]);
+  assert.equal(does(init({ level: 'gate' }).plan)['.claude/agents/implementer.md'], undefined);
+  assert.equal(read('.claude/agents/implementer.md'), agent);
+
+  // A task: its brief recorded, an implementer started by the flow as the project's agent, the gate, the merge.
+  startTask(sb.env, { taskId: 'APP-1', cwd: top, type: 'feature', risk: 'low', title: '加一個常數', profile: 'pro' });
+  newWorktree(sb.env, { taskId: 'APP-1' });
+  const brief = {
+    schema_version: 1,
+    task_id: 'APP-1',
+    project_id: 'my-app',
+    title: '加一個常數',
+    goal: 'The module exports one more constant.',
+    type: 'feature',
+    risk: 'low',
+    assignment: { role: 'implementer', model_tier: 'standard', isolation: 'fresh' },
+    scope: { allowed_paths: ['*.mjs'], forbidden_paths: ['.asdk/**', '.claude/**'] },
+    acceptance_criteria: [{ id: 'AC1', text: 'The module exports the constant.' }],
+    base_branch: 'main',
+  };
+  recordBrief(sb.env, { taskId: 'APP-1', text: JSON.stringify(brief, null, 2) });
+  const fake = fileURLToPath(new URL('../../test/fixtures/fake-implementer.mjs', import.meta.url));
+  const said = sb.join('說了什麼.jsonl');
+  const env = { ...sb.env, FAKE_IMPL_FILE: 'index.mjs', FAKE_IMPL_ARGS_FILE: said };
+  const done = flowNext(env, { taskId: 'APP-1', implement: true, implementer: { command: process.execPath, args: [fake] } });
+  assert.deepEqual([done.stop.kind, done.steps.map((s) => `${s.did} ${s.result}`)], ['merged', ['implement first: done, report PASS', 'finish merged']]);
+  const { args } = JSON.parse(readFileSync(said, 'utf8').trim());
+  assert.deepEqual([args[args.indexOf('--agent') + 1], args[args.indexOf('--model') + 1]], ['implementer', 'sonnet']);
+});
+
+test('the agents level with a plan and a way to start the application: the model of the plan, and the verify skill', (t) => {
+  const { sb, read, init, does } = project(t, 'init-agents-verify', {
+    files: { '.asdk/verify.json': `${JSON.stringify({ schema_version: 1, launch: { run: ['node', 'index.mjs'], env: { PORT: '{port}' }, ready: { path: '/', status: 200 } }, scenarios_dir: 'test/scenarios' }, null, 2)}${LF}`, 'test/scenarios/.gitkeep': '' },
+  });
+  changePlan(sb.env, { plan: 'max-5x' });
+  const { plan } = init({ id: 'my-app', level: 'agents' });
+  assert.deepEqual([does(plan)['.claude/agents/implementer.md'], does(plan)['.claude/skills/verify/SKILL.md']], ['write', 'write']);
+  const agent = read('.claude/agents/implementer.md');
+  assert.ok(agent.includes(`model: opus${LF}effort: high${LF}---`), agent.slice(0, 300));
+  assert.ok(agent.includes('as `.claude/skills/verify/SKILL.md`') && !agent.includes('asdk:verify'));
+  assert.equal(read('.claude/skills/verify/SKILL.md'), readFileSync(new URL('../templates/skills/verify/SKILL.md', import.meta.url), 'utf8'));
+  assert.ok(!plan.todo.some((line) => line.startsWith('No plan is known')));
+
+  // A project's own agent is kept, every byte.
+  const own = project(t, 'init-agents-own', { files: { '.claude/agents/implementer.md': `---${CRLF}name: implementer${CRLF}---${CRLF}ours${CRLF}` } });
+  assert.equal(own.does(own.init({ id: 'my-app', level: 'agents' }).plan)['.claude/agents/implementer.md'], 'keep');
+  assert.equal(own.read('.claude/agents/implementer.md'), `---${CRLF}name: implementer${CRLF}---${CRLF}ours${CRLF}`);
+
+  // The template without its marks is a fault of the kit, not of a project.
+  assert.throws(() => implementerAgent({ verify: true, text: 'no marks' }), /no marked step/);
 });

@@ -1,4 +1,4 @@
-// asdk init [--id <id>] [--integration <branch>] [--level record|gate] [--no-hooks] [--dry-run] [--json]
+// asdk init [--id <id>] [--integration <branch>] [--level record|gate|agents] [--no-hooks] [--dry-run] [--json]
 // asdk doctor [--fix] [--json]
 
 import { parse } from '../../core/cli.mjs';

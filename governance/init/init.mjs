@@ -14,6 +14,9 @@
 //   record  the project says who it is, agents are told to work in tasks, and
 //           what happens is recorded
 //   gate    also gates, risk paths, deny rules and the whole of the agent rules
+//   agents  also an implementer agent the flow of a task can start (asdk flow next
+//           --implement), and the skill that verifies on the running application
+//           when the project says how it is started
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -23,15 +26,21 @@ import { repoInfo, tryGit } from '../../core/git.mjs';
 import { childValues, insertChild, JsonTextError } from '../../core/json-text.mjs';
 import { integrationBranch, isBranchName, isProjectId, PROJECT_FILE, readProjectSettings } from '../../core/project.mjs';
 import { ensureRegistered } from '../../collector/lib/registry.mjs';
+import { frontmatter, setField } from '../../adapters/claude-code/agents.mjs';
 import { HOOK_EVENTS, inspectHooks, installHooks } from '../../adapters/claude-code/install.mjs';
 import { loadGateConfig } from '../gate/gate.mjs';
+import { loadProfiles, resolveRole, selectProfile } from '../profiles/profiles.mjs';
 import { loadRiskPaths, RISK_FILE } from '../gate/risk.mjs';
 import { loadVerifyConfig } from '../verify/verify.mjs';
 import { detectProject } from './detect.mjs';
 import { findFacts, renderFacts, withFacts } from './facts.mjs';
 
 const TEMPLATES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'templates');
-export const LEVELS = ['record', 'gate'];
+export const LEVELS = ['record', 'gate', 'agents'];
+export const IMPLEMENTER_FILE = '.claude/agents/implementer.md';
+export const VERIFY_SKILL_FILE = '.claude/skills/verify/SKILL.md';
+const VERIFY_START = '<!-- asdk:verify:start -->';
+const VERIFY_END = '<!-- asdk:verify:end -->';
 export const RULES_START = '<!-- asdk:rules:start -->';
 export const RULES_END = '<!-- asdk:rules:end -->';
 const RECORD_SECTIONS = ['Safety boundaries', 'Tasks'];
@@ -65,7 +74,24 @@ export function templateParts(text = readFileSync(path.join(TEMPLATES, 'AGENTS.m
   return { preamble: `${lines.slice(0, starts[0] ?? lines.length).join(LF).trimEnd()}${LF}`, sections, notes: text.slice(at.to).replace(/^\s+/, '') };
 }
 
-const sectionsOf = (parts, level) => parts.sections.filter((section) => level === 'gate' || RECORD_SECTIONS.includes(section.title));
+const sectionsOf = (parts, level) => parts.sections.filter((section) => level !== 'record' || RECORD_SECTIONS.includes(section.title));
+
+/**
+ * The implementer agent init writes: the template, with the step that verifies on the running
+ * application only when the project has the skill for it, and the model and effort of `role` when one is known.
+ */
+export function implementerAgent({ verify, role = null, text = readFileSync(path.join(TEMPLATES, 'agents', 'implementer.md'), 'utf8') }) {
+  const lines = text.split(LF);
+  const from = lines.indexOf(VERIFY_START);
+  const to = lines.indexOf(VERIFY_END);
+  if (from === -1 || to < from) throw new Error('the implementer agent template has no marked step for the verify skill');
+  let out = [...lines.slice(0, from), ...(verify ? lines.slice(from + 1, to) : []), ...lines.slice(to + 1)].join(LF);
+  if (role) {
+    const front = frontmatter(out);
+    out = out.slice(0, front.start) + setField(setField(front.text, 'model', role.model, front.eol), 'effort', role.effort, front.eol) + out.slice(front.end);
+  }
+  return out;
+}
 
 /** The gate settings init writes for a project, from what it could tell about it. */
 export function gatesFor(found) {
@@ -179,7 +205,7 @@ export function planInit(env, { cwd, id: wantedId, integration: wantedBranch, le
   // Settings of the gate level: the project's own are left as they are.
   let gates = null;
   let risks = null;
-  if (level === 'gate') {
+  if (level !== 'record') {
     if (existsSync(at('.asdk/gates.json'))) {
       gates = loadGateConfig(top);
       if (says(read('.asdk/gates.json'), gatesFor(found))) actions.push({ file: '.asdk/gates.json', does: 'keep', what: 'gates and merge policy' });
@@ -225,6 +251,30 @@ export function planInit(env, { cwd, id: wantedId, integration: wantedBranch, le
         actions.push({ file: '.claude/settings.json', does: 'skip', what, effect: `the file is not plain JSON (${err.message}), so no deny rule was added to it` });
         todo.push('Add the deny rules of governance/templates/settings.json to .claude/settings.json by hand: init could not read the file.');
       }
+    }
+  }
+
+  // What the flow of a task starts: an implementer agent, and the skill it verifies with.
+  if (level === 'agents') {
+    // The skill starts the application as .asdk/verify.json says. Without that file it names a path that is not there.
+    const canVerify = existsSync(at('.asdk/verify.json'));
+    const skill = 'the skill that verifies on the running application';
+    if (existsSync(at(VERIFY_SKILL_FILE))) actions.push({ file: VERIFY_SKILL_FILE, does: 'keep', what: skill });
+    else if (canVerify) actions.push({ file: VERIFY_SKILL_FILE, does: 'write', what: skill, content: readFileSync(path.join(TEMPLATES, 'skills', 'verify', 'SKILL.md'), 'utf8') });
+    else actions.push({ file: VERIFY_SKILL_FILE, does: 'skip', what: skill, effect: 'the project has no .asdk/verify.json, which says how the application is started: the skill was not added, and the implementer agent is not told to use it' });
+
+    const agent = 'the implementer agent the flow of a task starts';
+    if (existsSync(at(IMPLEMENTER_FILE))) actions.push({ file: IMPLEMENTER_FILE, does: 'keep', what: agent });
+    else {
+      // The model and effort of the implementer of the person's plan, when a plan is known. The flow names them again when it starts one.
+      let role = null;
+      try {
+        role = resolveRole(selectProfile(env, loadProfiles(top)).profile, 'implementer', 'low');
+      } catch {
+        todo.push(`No plan is known, so ${IMPLEMENTER_FILE} has the model of the template. "asdk profile apply --plan <plan>" writes the model and effort of a plan into it; the flow names them itself when it starts an implementer.`);
+      }
+      actions.push({ file: IMPLEMENTER_FILE, does: 'write', what: agent, content: implementerAgent({ verify: canVerify || existsSync(at(VERIFY_SKILL_FILE)), role }) });
+      todo.push(`Read ${IMPLEMENTER_FILE} once: it tells an implementer how to work here. Say in it what is particular to this project, such as how its tests are run.`);
     }
   }
 

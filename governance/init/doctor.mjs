@@ -20,7 +20,10 @@ import { childValues, insertChild, JsonTextError } from '../../core/json-text.mj
 import { integrationBranch, PROJECT_FILE, readProjectSettings } from '../../core/project.mjs';
 import { ensureRegistered } from '../../collector/lib/registry.mjs';
 import { loadTasks } from '../../collector/lib/tasks.mjs';
+import { frontmatter, readField } from '../../adapters/claude-code/agents.mjs';
 import { HOOK_EVENTS, inspectHooks } from '../../adapters/claude-code/install.mjs';
+import { validateContract } from '../../core/validate.mjs';
+import { loadImplementConfig } from '../../orchestration/lib/implement-config.mjs';
 import { listWorktrees } from '../../orchestration/lib/worktree.mjs';
 import { denySyncCheck, referencesCheck } from '../gate/checks.mjs';
 import { loadGateConfig } from '../gate/gate.mjs';
@@ -214,13 +217,41 @@ export function runDoctor(env, { cwd, fix = false, now = new Date() }) {
   if (references.status !== 0) fail('paths in agent instructions', references.output.split(LF).join(' | '));
   else ok('paths in agent instructions', references.output);
 
-  // 9. Something has to record this clone.
+  // 9. The implementer the flow of a task starts (asdk flow next --implement): its agent, and the report it is shown.
+  const implement = said(() => loadImplementConfig(top));
+  if (implement.error) fail('implementer', implement.error);
+  else {
+    const file = `.claude/agents/${implement.value.agent}.md`;
+    const agent = read(file);
+    const fence = String.fromCharCode(96).repeat(3);
+    if (agent === null) ok('implementer', `no ${file}: "asdk flow next --implement" starts an implementer with the kit's own short instructions ("asdk init --level agents" adds an agent)`);
+    else {
+      const front = frontmatter(agent);
+      const name = front ? readField(front.text, 'name') : null;
+      const from = agent.indexOf(`${fence}json`);
+      const to = from === -1 ? -1 : agent.indexOf(fence, from + 7);
+      let example = null;
+      try {
+        example = to === -1 ? null : JSON.parse(agent.slice(from + 7, to));
+      } catch {
+        // said below
+      }
+      const valid = example ? validateContract('agent-report', example) : null;
+      if (name !== implement.value.agent) fail('implementer', `${file} names itself "${name ?? ''}" in its frontmatter, and the flow starts the agent "${implement.value.agent}": it would not be found`);
+      else if (to === -1) warn('implementer', `${file} shows no example of an agent report: an implementer has to know the format from elsewhere, and a reply that is no report waits for a person`);
+      else if (!example) warn('implementer', `the example report in ${file} is not JSON: an implementer that copies it is sent back`);
+      else if (!valid.valid) warn('implementer', `the example report in ${file} is not a valid agent report (${valid.errors[0].path} ${valid.errors[0].message}): an implementer that copies it is sent back`);
+      else ok('implementer', `${file}, with an example report in the format the kit checks`);
+    }
+  }
+
+  // 10. Something has to record this clone.
   const all = (report) => !report.error && report.installed.length === HOOK_EVENTS.length;
   if (all(inspectHooks(env, { scope: 'user' }))) ok('hooks', 'in your own Claude Code settings, for every project');
   else if (all(inspectHooks(env, { scope: 'local', project: top }))) ok('hooks', 'in .claude/settings.local.json of this clone');
   else warn('hooks', `no hook records what Claude Code does in this clone; "asdk hooks install --scope local --project ." adds them`);
 
-  // 10. What was left lying around.
+  // 11. What was left lying around.
   const left = [];
   const worktrees = listWorktrees(env, { projectId, now });
   for (const task of loadTasks(env).values()) {

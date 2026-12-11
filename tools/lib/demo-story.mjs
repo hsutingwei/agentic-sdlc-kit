@@ -205,8 +205,7 @@ export function tellStory({ root, out = console.log, color = false, short = fals
   say('  It checks its work on the running application, and the gate passes.');
   asdk(['verify', 'run', '--record'], { cwd: wt, key: /^( {2}(PASS|FAIL)|result:)/ });
   const waiting = asdk(['wt', 'finish', TASK], { expect: 1, key: GATE });
-  const sha = /--sha ([0-9a-f]{40})/.exec(waiting)?.[1];
-  if (!sha) throw new Error('the demo expected wt finish to ask for a review of a commit');
+  if (!/needs 1 review/.test(waiting)) throw new Error('the demo expected wt finish to ask for a review of a commit');
   say('  The change touches the HTTP layer, so the policy asks for a review of that exact');
   say('  commit. Before anyone reads it, the report the agent handed in is held against it.');
   const lastOnly = reply('reply-1.txt', { files: ['.asdk/gates.json'], summary: 'Put the gate configuration back.' });
@@ -221,13 +220,13 @@ export function tellStory({ root, out = console.log, color = false, short = fals
   say('  checked, the change with the risky file first. Here the script answers for the person.');
   asdk(['review', 'page', '--task', TASK]);
   const page = pageModel(env, { taskId: TASK });
-  asdk(['task', 'verify', TASK, '--check', 'review', '--result', 'pass', '--executor', 'human', '--sha', sha]);
-  asdk(['wt', 'finish', TASK], { key: GATE });
-  verdict('green', 'Merged: the commit that was gated and reviewed, and no other.');
+  // One command of the person: it names the change they read, records their review and goes on to the merge.
+  if (!page.change) throw new Error('the demo expected the page to name the change');
+  asdk(['flow', 'approve', TASK, '--change', page.change.slice(0, 12)], { key: /^(recorded:|ran wt finish:|merged into )/ });
+  verdict('green', 'Merged: the change the person read, on the commit that was gated, and no other.');
 
   scene('What is left: the record of the task');
-  asdk(['task', 'verify', TASK, '--check', 'acceptance', '--result', 'pass', '--executor', 'human']);
-  asdk(['task', 'end', TASK, '--outcome', 'accepted', '--completed-by', 'ai']);
+  asdk(['flow', 'accept', TASK, '--completed-by', 'ai'], { key: /^accepted:/ });
   const report = JSON.parse(exec(process.execPath, [ASDK, 'report', '--json'], demo).stdout);
   const [row] = report.rows;
   say('  And of the row that "asdk report" writes for it:');

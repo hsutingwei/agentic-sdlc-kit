@@ -76,13 +76,11 @@ run):
   $ asdk review page --task DEMO-001
     a page for the reviewer of 19517449139a: <demo>/person/.agentic-metrics/reviews/demo-api/DEMO-001/19517449139a-page.html
     not checked: nothing was found
-  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 19517449139a43f2d209a59541fb881e12248529
-    recorded review pass for DEMO-001 at 19517449139a
-  $ asdk wt finish DEMO-001
-    gate G2 on 19517449139a
-    result: pass
-    merged 19517449139a as 58c23e2ee574; worktree and branch removed
-  => Merged: the commit that was gated and reviewed, and no other.
+  $ asdk flow approve DEMO-001 --change d0c03456d27a
+    recorded: a person passed change d0c03456d27a of DEMO-001, at commit 19517449139a
+    ran wt finish: merged
+    merged into dev. A person accepts the result and ends the task:
+  => Merged: the change the person read, on the commit that was gated, and no other.
 ```
 <!-- demo:end -->
 
@@ -159,10 +157,11 @@ What these numbers do **not** show:
 ## Status
 
 Works end to end with Claude Code. Tested on Windows and Linux with Node.js 22
-and 24 by about 440 tests of its own; macOS is not tested. It is before 1.0, so
-commands and file formats may still change. Not built yet: one flow that takes a
-task through every stage with a single send-back, use on real projects with the
-numbers of that use, and gate steps that run only for the paths they are for
+and 24 by about 490 tests of its own; macOS is not tested. It is before 1.0, so
+commands and file formats may still change. One flow takes a task through every
+stage with a single send-back (`asdk flow`, below); it was run once with real
+agents, on two tasks. Not built yet: use on real projects with the numbers of
+that use, and gate steps that run only for the paths they are for
 ([roadmap](docs/roadmap.md)).
 
 ## Use it with Claude Code
@@ -233,6 +232,21 @@ cd ~/work/demo-api
 node <kit>/bin/asdk.mjs task start DEMO-001 --type feature --risk low --estimate 6
 node <kit>/bin/asdk.mjs wt new DEMO-001 --slug due-date
 ```
+
+From there the task is one flow ([ADR-0013](docs/adr/0013-task-flow.md)):
+
+```sh
+asdk flow status DEMO-001                  # eight stages, and who can go on
+asdk flow next DEMO-001 --implement        # an implementer, the gate, reviewer agents, the merge
+asdk flow approve DEMO-001 --change <id>   # a person passes the change they read; refuse sends it back with a reason
+asdk flow accept DEMO-001 --completed-by ai
+```
+
+`flow next` goes on as far as a machine can and says why it stopped: merged
+(exit 0), back to whoever implements (1), or waiting for a person (3). With
+`--implement` it starts the implementer itself, as one Claude Code session in
+the task's worktree, and tells it why a change came back. Without it, you work
+with an agent in a session of your own and the flow checks what was left.
 
 ### Record your own Claude Code sessions
 

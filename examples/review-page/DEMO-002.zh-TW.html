@@ -38,9 +38,9 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 <body>
 <main>
 <h1>DEMO-002 的審查: Clear the done items in one call</h1>
-<p class="meta">commit dd1618d37767 · 要合併到 dev · 產生於 2026-12-10T13:49:35.542Z</p>
+<p class="meta">commit ed5af8733775 · 要合併到 dev · 產生於 2026-12-11T03:43:48.123Z</p>
 <section id="asked"><h2>要你決定什麼</h2>
-<div class="box"><p><strong>DEMO-002 的 commit dd1618d37767 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：1 次 agent 的審查。<br>接下來有兩條路：<ul><li>修改這個改動。那會是另一個 commit：wt finish 會重新過關卡，審查也要重新來。</li><li>保留這個 commit。先讓 reviewer agent 再審一次（asdk review run --task DEMO-002）。它接受之後，你再記下你的審查：你的審查通過必須排在最後一次沒通過的審查之後。</li></ul></li></ul></div>
+<div class="box"><p><strong>DEMO-002 的 commit ed5af8733775 可不可以合併到 dev。</strong></p><ul><li>這個 commit 有一次審查沒有通過。你的審查通過可以推翻它，但之後合併還缺：1 次 agent 的審查。<br>接下來有兩條路：<ul><li>修改這個改動。那會是另一個 commit：wt finish 會重新過關卡，審查也要重新來。</li><li>保留這個 commit。先讓 reviewer agent 再審一次（asdk review run --task DEMO-002）。它接受之後，你再記下你的審查：你的審查通過必須排在最後一次沒通過的審查之後。</li></ul></li></ul></div>
 </section>
 <section id="why"><h2>為什麼要你看</h2>
 <p>任務宣告的風險是 low，改到的路徑把它拉高到 high。</p>
@@ -62,7 +62,7 @@ pre span { display: block; padding: 0 .7rem; white-space: pre; }
 </section>
 <section id="machines"><h2>機器檢查過什麼</h2>
 <h3>關卡 G2：pass</h3>
-<table><thead><tr><th>步驟</th><th>種類</th><th>結果</th><th>秒數</th></tr></thead><tbody><tr><td>syntax check</td><td>lint</td><td><span class="pass">pass</span></td><td>0.3</td></tr><tr><td>rules from mistakes</td><td>lint</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>agent references</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>deny rules in sync</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>unit tests</td><td>unit</td><td><span class="pass">pass</span></td><td>0.1</td></tr><tr><td>integration tests</td><td>integration</td><td><span class="pass">pass</span></td><td>0.2</td></tr></tbody></table>
+<table><thead><tr><th>步驟</th><th>種類</th><th>結果</th><th>秒數</th></tr></thead><tbody><tr><td>syntax check</td><td>lint</td><td><span class="pass">pass</span></td><td>0.2</td></tr><tr><td>rules from mistakes</td><td>lint</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>agent references</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>deny rules in sync</td><td>static</td><td><span class="pass">pass</span></td><td>0.0</td></tr><tr><td>unit tests</td><td>unit</td><td><span class="pass">pass</span></td><td>0.1</td></tr><tr><td>integration tests</td><td>integration</td><td><span class="pass">pass</span></td><td>0.2</td></tr></tbody></table>
 <p>範圍：2 個改到的檔案都在簡報的範圍內。</p>
 <p>agent 的報告對照 commit：ISSUES（agent 說：completed）。</p>
 </section>

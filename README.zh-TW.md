@@ -73,13 +73,11 @@ npm run demo
   $ asdk review page --task DEMO-001
     a page for the reviewer of 19517449139a: <demo>/person/.agentic-metrics/reviews/demo-api/DEMO-001/19517449139a-page.html
     not checked: nothing was found
-  $ asdk task verify DEMO-001 --check review --result pass --executor human --sha 19517449139a43f2d209a59541fb881e12248529
-    recorded review pass for DEMO-001 at 19517449139a
-  $ asdk wt finish DEMO-001
-    gate G2 on 19517449139a
-    result: pass
-    merged 19517449139a as 58c23e2ee574; worktree and branch removed
-  => Merged: the commit that was gated and reviewed, and no other.
+  $ asdk flow approve DEMO-001 --change d0c03456d27a
+    recorded: a person passed change d0c03456d27a of DEMO-001, at commit 19517449139a
+    ran wt finish: merged
+    merged into dev. A person accepts the result and ends the task:
+  => Merged: the change the person read, on the commit that was gated, and no other.
 ```
 <!-- demo:end -->
 
@@ -147,10 +145,11 @@ npm run demo
 
 ## 狀態
 
-搭配 Claude Code 可以從頭跑到尾。在 Windows 和 Linux、Node.js 22 和 24 上，由約 440 個
-自己的測試驗證；macOS 沒有測過。目前是 1.0 之前，指令和檔案格式還可能變動。還沒做的：
-把任務的每個階段串成一條流程（含一次退回）、在真實專案上使用並拿到實際的數字、
-讓關卡的步驟只在它該管的路徑有改動時才執行（[roadmap](docs/roadmap.md)）。
+搭配 Claude Code 可以從頭跑到尾。在 Windows 和 Linux、Node.js 22 和 24 上，由約 490 個
+自己的測試驗證；macOS 沒有測過。目前是 1.0 之前，指令和檔案格式還可能變動。任務的每個
+階段已經串成一條流程（`asdk flow`，含一次退回），並用真的 agent 在兩個任務上跑過一次。
+還沒做的：在真實專案上使用並拿到實際的數字、讓關卡的步驟只在它該管的路徑有改動時才執行
+（[roadmap](docs/roadmap.md)）。
 
 ## 搭配 Claude Code 使用
 
@@ -214,6 +213,20 @@ cd ~/work/demo-api
 node <kit>/bin/asdk.mjs task start DEMO-001 --type feature --risk low --estimate 6
 node <kit>/bin/asdk.mjs wt new DEMO-001 --slug due-date
 ```
+
+之後這個任務就是一條流程（[ADR-0013](docs/adr/0013-task-flow.md)）：
+
+```sh
+asdk flow status DEMO-001                  # 八個階段，以及下一步輪到誰
+asdk flow next DEMO-001 --implement        # 實作 agent、關卡、審查 agent、合併
+asdk flow approve DEMO-001 --change <id>   # 人核准自己讀過的那份改動；refuse 則附原因退回
+asdk flow accept DEMO-001 --completed-by ai
+```
+
+`flow next` 會做到機器能做的最後一步，並說明為什麼停下：已合併（exit 0）、交回實作者（1）、
+或等人（3）。加上 `--implement` 時，它自己在任務的 worktree 裡啟動一個 Claude Code
+session 當實作者，改動被退回時也會告訴它原因。不加的話，你照舊在自己的 session 裡和 agent
+一起做，流程只檢查留下來的東西。
 
 ### 記錄你自己的 Claude Code session
 

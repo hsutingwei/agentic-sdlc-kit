@@ -52,9 +52,12 @@ test('the story: three changes are stopped, each by what it says, and one is mer
   const four = sceneOf(full, 4);
   assert.ok(four.some((line) => /: PASS \(the agent says: completed\)$/.test(line)), four.join('\n'));
   assert.equal(four.some((line) => /^ {6}(issue|note) /.test(line)), false);
-  const merged = /merged ([0-9a-f]{12}) as [0-9a-f]{12}/.exec(four.join('\n'));
-  assert.ok(merged);
+  // The person names the change, in one command: the review is recorded at the commit scene 3 gated, and that commit is merged.
+  const merged = /recorded: a person passed change [0-9a-f]{12} of DEMO-001, at commit ([0-9a-f]{12})/.exec(four.join('\n'));
+  assert.ok(merged, four.join('\n'));
   assert.ok(three.some((line) => line.includes(`gate G2 on ${merged[1]}`)), 'the merged commit is the one that was gated in scene 3');
+  assert.ok(four.includes('    ran wt finish: merged') && four.some((line) => /^ {4}merged into dev\./.test(line)));
+  assert.ok(four.some((line) => new RegExp(`implementation +passed +commit ${merged[1]}`).test(line)), 'the flow shows the commit that was merged');
 
   // The record, and no efficiency from a task nobody timed.
   assert.deepEqual([story.row.task_id, story.row.outcome, story.row.gate_runs, story.row.first_pass], ['DEMO-001', 'accepted', 4, false]);

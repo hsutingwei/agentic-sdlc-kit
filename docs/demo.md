@@ -140,8 +140,14 @@ If Claude Code is still open in the worktree (step 4), Windows does not let the
 folder be removed: `wt finish` says that the change is merged and the worktree
 was left, and ends well. The folder is removed at the next `wt new`, `wt list`
 or `task end`; `asdk wt list` shows what is there.
-A reviewer agent can record the review instead (`--executor agent`); reviewer
-agents come in a later phase.
+A reviewer agent can record the review instead: `asdk review run --task
+DEMO-001` starts the reviewers the profile asks for.
+
+The whole of steps 4 to 6 is also one command, `asdk flow next DEMO-001
+--implement`: it starts the implementer as a Claude Code session in the
+worktree, checks its report, runs the gate and the reviewer agents, and merges,
+or says why it stopped and for whom
+([ADR-0013](adr/0013-task-flow.md)).
 
 ## 7. Accept and end
 
@@ -153,9 +159,13 @@ cd ~/work/demo-api
 asdk human start DEMO-001 --activity acceptance
 # ... check ...
 asdk human stop
-asdk task verify DEMO-001 --check acceptance --result pass --executor human
-asdk task end DEMO-001 --outcome accepted --completed-by ai
+asdk flow accept DEMO-001 --completed-by ai
 ```
+
+`flow accept` records your acceptance and ends the task, and refuses a task that
+is not merged. The two commands it stands for still work: `asdk task verify
+DEMO-001 --check acceptance --result pass --executor human`, then `asdk task end
+DEMO-001 --outcome accepted --completed-by ai`.
 
 Use `--completed-by ai_with_human_fixes` if you had to change the code.
 
